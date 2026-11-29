@@ -616,7 +616,9 @@ async def on_awg_select_cascade(callback_query: types.CallbackQuery, state: FSMC
             else:
                 username = str(callback_query.from_user.id)
 
-        suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+        _raw_alias = config.users_db.get_user_alias(callback_query.from_user.id) or ""
+        _safe_alias = re.sub(r"[^A-Za-z0-9_]", "", _raw_alias.replace(" ", "_"))
+        suffix = _safe_alias if _safe_alias else "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
         peer_name = f"{username}_{suffix}"
 
         await status_msg.edit_text(f"⏳ Создаю ключ <b>{peer_name}</b>...", parse_mode="HTML")
@@ -713,7 +715,9 @@ async def on_awg_select_duration(callback_query: types.CallbackQuery, state: FSM
         else:
             username = str(callback_query.from_user.id)
 
-    suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+    _raw_alias = config.users_db.get_user_alias(callback_query.from_user.id) or ""
+    _safe_alias = re.sub(r"[^A-Za-z0-9_]", "", _raw_alias.replace(" ", "_"))
+    suffix = _safe_alias if _safe_alias else "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
     peer_name = f"{username}_{suffix}"
 
     status_msg = await bot.send_message(
@@ -4830,8 +4834,10 @@ async def show_user_keys_list(callback_query: types.CallbackQuery):
         users = config.users_db.list_users()
         user_row = next((r for r in users if r[0] == target_user_id), None)
         username = user_row[1] if user_row else None
+        alias = (user_row[3] if user_row and len(user_row) > 3 else None) or ''
         search_name  = username if username else str(target_user_id)
-        display_name = f"@{username}" if username else f"ID: {target_user_id}"
+        base_name    = f"@{username}" if username else f"ID: {target_user_id}"
+        display_name = f"{base_name} ({alias})" if alias else base_name
 
         vless_keys = await _get_user_keys_all_panels(search_name)
         awg_keys   = await _get_user_awg_keys_all_cascades(search_name)
