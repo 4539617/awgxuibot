@@ -610,7 +610,11 @@ async def on_awg_select_cascade(callback_query: types.CallbackQuery, state: FSMC
         # ── Бессрочный: сразу создаём пира ────────────────────────────────
         username = callback_query.from_user.username
         if not username:
-            username = (callback_query.from_user.first_name or "user").lower().replace(" ", "_")
+            first_name = (callback_query.from_user.first_name or "")
+            if first_name.isascii():
+                username = first_name.lower().replace(" ", "_") or "user"
+            else:
+                username = str(callback_query.from_user.id)
 
         suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
         peer_name = f"{username}_{suffix}"
@@ -703,7 +707,11 @@ async def on_awg_select_duration(callback_query: types.CallbackQuery, state: FSM
 
     username = callback_query.from_user.username
     if not username:
-        username = (callback_query.from_user.first_name or "user").lower().replace(" ", "_")
+        first_name = (callback_query.from_user.first_name or "")
+        if first_name.isascii():
+            username = first_name.lower().replace(" ", "_") or "user"
+        else:
+            username = str(callback_query.from_user.id)
 
     suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
     peer_name = f"{username}_{suffix}"
@@ -1005,6 +1013,7 @@ async def on_awg_show_qr(callback_query: types.CallbackQuery):
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download")],
                 [InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")],
             ]),
         )
