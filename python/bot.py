@@ -3288,6 +3288,40 @@ class AppsImportState(StatesGroup):
     waiting_for_file = State()
 
 
+class ConfigImportState(StatesGroup):
+    waiting_for_file = State()
+
+
+@dp.message(ConfigImportState.waiting_for_file)
+async def process_config_import(message: Message, state: FSMContext):
+    """Принимает файл config.yaml и заменяет существующий."""
+    if not is_admin(message.from_user.id):
+        return
+    if not message.document:
+        await message.answer("❌ Нужно отправить файл. Для отмены нажмите /start")
+        return
+    if not message.document.file_name.endswith(".yaml"):
+        await message.answer("❌ Файл должен быть .yaml. Для отмены нажмите /start")
+        return
+    try:
+        file = await bot.get_file(message.document.file_id)
+        buf = BytesIO()
+        await bot.download_file(file.file_path, buf)
+        raw = buf.getvalue()
+        config_path = config.config_manager.config_path
+        with open(config_path, "wb") as f:
+            f.write(raw)
+        await state.clear()
+        await message.answer(
+            "✅ <b>config.yaml успешно заменён!</b>\n\n"
+            "Для применения настроек перезапустите контейнер вручную.",
+            parse_mode="HTML"
+        )
+    except Exception as e:
+        logger.error(f"Ошибка импорта config.yaml: {e}")
+        await message.answer(f"❌ Ошибка при импорте: {e}\n\nФайл не сохранён.")
+
+
 @dp.message(AppsImportState.waiting_for_file)
 async def process_apps_import(message: Message, state: FSMContext):
     """Принимает файл apps.yaml и обновляет кнопки."""
@@ -3786,7 +3820,7 @@ async def backup_menu(callback_query: types.CallbackQuery, state: FSMContext):
             InlineKeyboardButton(text="📦 Полный бэкап",   callback_data="backup_full"),
         ],
         [
-            InlineKeyboardButton(text="📄 Показать config.yaml", callback_data="show_config_yaml"),
+            InlineKeyboardButton(text="📥 Импорт Config.yaml", callback_data="import_config_yaml"),
         ],
         [
             InlineKeyboardButton(text="🔙 Назад",          callback_data="server_status"),
@@ -3842,6 +3876,23 @@ async def show_config_yaml(callback_query: types.CallbackQuery):
         )
 
 
+
+
+@dp.callback_query(lambda c: c.data == "import_config_yaml")
+async def start_import_config_yaml(callback_query: types.CallbackQuery, state: FSMContext):
+    """Просит администратора отправить файл config.yaml."""
+    if not is_admin(callback_query.from_user.id):
+        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        return
+    await callback_query.answer()
+    await state.set_state(ConfigImportState.waiting_for_file)
+    await callback_query.message.answer(
+        "📥 <b>Импорт Config.yaml</b>\n\n"
+        "Отправьте файл <code>config.yaml</code> в этот чат.\n"
+        "После загрузки файл будет заменён — перезапустите контейнер вручную для применения настроек.\n"
+        "Для отмены нажмите /start",
+        parse_mode="HTML"
+    )
 
 
 async def _send_backup_result(
@@ -7733,11 +7784,9 @@ async def show_app_settings(callback_query: types.CallbackQuery, state: FSMConte
     text = (
         "⚙️ <b>Настройка приложений</b>\n\n"
         f"Текущие платформы:\n{platforms_info}\n\n"
-        "Экспорт — скачать текущий <code>apps.yaml</code>.\n"
         "Импорт — отправить изменённый файл для обновления кнопок."
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📤 Экспорт apps.yaml", callback_data="export_apps_config")],
         [InlineKeyboardButton(text="📥 Импорт apps.yaml", callback_data="import_apps_config")],
         [InlineKeyboardButton(text="🔙 Назад", callback_data="server_status")],
     ])
