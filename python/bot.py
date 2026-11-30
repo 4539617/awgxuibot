@@ -5954,10 +5954,6 @@ async def process_doblock_user(callback_query: types.CallbackQuery, state: FSMCo
 
     try:
         if config.users_db.block_user(user_id, callback_query.from_user.id):
-            try:
-                await bot.send_message(user_id, "⛔ Вы заблокированы администратором.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
@@ -6016,10 +6012,6 @@ async def process_doremove_user(callback_query: types.CallbackQuery, state: FSMC
 
     try:
         if config.users_db.remove_user(user_id):
-            try:
-                await bot.send_message(user_id, "⛔ Ваш доступ отозван.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
