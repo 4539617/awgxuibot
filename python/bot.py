@@ -5979,10 +5979,6 @@ async def process_dounblock_user(callback_query: types.CallbackQuery, state: FSM
 
     try:
         if config.users_db.unblock_user(user_id):
-            try:
-                await bot.send_message(user_id, "✅ Вы разблокированы администратором.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
