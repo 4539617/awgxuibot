@@ -5482,7 +5482,7 @@ async def show_status_servers(callback_query: types.CallbackQuery):
         await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
-    await callback_query.message.answer("⏳ Проверяю доступность серверов...", parse_mode="HTML")
+    loading_msg = await callback_query.message.answer("⏳ Проверяю доступность серверов...", parse_mode="HTML")
     await _refresh_panel_states_now()
 
     user_id = callback_query.from_user.id
@@ -5502,6 +5502,7 @@ async def show_status_servers(callback_query: types.CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_start")],
     ])
+    await loading_msg.delete()
     await callback_query.message.answer(
         text.strip() or "ℹ️ Нет данных о серверах.",
         parse_mode="HTML",
