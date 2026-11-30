@@ -214,7 +214,7 @@ def _build_panels_block_admin() -> str:
         loc_part = f" ({location})" if location else ""
         url = getattr(p, 'xui_url', '') or ''
         name = f"<a href=\"{url}\">{p.alias}</a>" if url else f"<b>{p.alias}</b>"
-        lines.append(f"{cur}{dot} {name}{loc_part}")
+        lines.append(f"{dot}{cur} {name}{loc_part}")
     return "\n".join(lines) + "\n\n"
 
 
