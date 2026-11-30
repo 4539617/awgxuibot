@@ -64,11 +64,11 @@ panels:
     xui_api_token: aBcDeFgHiJkLmNoPqRsTuVwXyZ1234567890abcdefghijklmn
     xui_db_path: /etc/x-ui/x-ui.db
     inbound_id: '5'
-    server_address: vpn.example.com
+    server_address: example.com
     server_ip: 1.2.3.4
     transport: tcp
     security: tls
-    tls_sni: vpn.example.com
+    tls_sni: example.com
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: edge
@@ -168,24 +168,24 @@ cascades:
     api_key: ws_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
     enabled: true
     label: PANEL0 (Германия)
-    url: http://13.14.15.16:51821
+    url: http://13.14.15.16:54321
   cascade1:
     api_key: ws_2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c
     enabled: true
     label: WEB (Финляндия)
-    url: http://1.2.3.4:51821
+    url: http://1.2.3.4:54321
   cascade3:
     api_key: ws_3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d
     enabled: true
     label: PANEL3ESP (Испания)
-    url: http://5.6.7.8:51821
+    url: http://5.6.7.8:54321
   cascade4:
     api_key: ws_4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e
     enabled: true
     label: PANEL6CAN (Канада)
-    url: http://17.18.19.20:51821
+    url: http://17.18.19.20:54321
   cascade5:
     api_key: ws_5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f
     enabled: true
     label: PANEL7NDR (Нидерланды)
-    url: http://21.22.23.24:51821
+    url: http://21.22.23.24:54321
