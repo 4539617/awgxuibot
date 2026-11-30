@@ -26,11 +26,33 @@ common:
   panel_check_interval: 30
   panel_failure_threshold: 3
   panel_check_timeout: 5
-  server_label: PANEL0
+  server_label: DefaultServer
 
-default_panel: panel7
+default_panel: panel0
 
 panels:
+  panel0:
+    alias: DefaultServer
+    enabled: true
+    location_label: Германия
+    xui_version: 3.11.0
+    xui_url: https://13.14.15.16:50325/RtYuIoPaSlDkFjHgZx
+    xui_username: exampleUser04
+    xui_password: ExAmPlEpAsS04
+    xui_api_token: PoIuYtReSdFgHjKlZxCvBnMqWeAbCdEf1234567890opqrst
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 13.14.15.16
+    server_ip: 13.14.15.16
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: chrome
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: cCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ
+    reality_private_key: dDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaA
+    reality_short_id: 55ee66ff77aa88bb
   panel1:
     alias: WEB
     enabled: true
@@ -97,28 +119,6 @@ panels:
     reality_public_key: bBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyY
     reality_private_key: ''
     reality_short_id: 11aa22bb33cc44dd
-  panel0:
-    alias: PANEL0
-    enabled: true
-    location_label: Германия
-    xui_version: 3.11.0
-    xui_url: https://13.14.15.16:50325/RtYuIoPaSlDkFjHgZx
-    xui_username: exampleUser04
-    xui_password: ExAmPlEpAsS04
-    xui_api_token: PoIuYtReSdFgHjKlZxCvBnMqWeAbCdEf1234567890opqrst
-    xui_db_path: /etc/x-ui/x-ui.db
-    inbound_id: '1'
-    server_address: 13.14.15.16
-    server_ip: 13.14.15.16
-    transport: tcp
-    security: reality
-    tls_sni: ''
-    tls_fingerprint: chrome
-    reality_sni: www.nvidia.com
-    reality_fingerprint: firefox
-    reality_public_key: cCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ
-    reality_private_key: dDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaA
-    reality_short_id: 55ee66ff77aa88bb
   panel6:
     alias: PANEL6CAN
     enabled: true
@@ -163,76 +163,6 @@ panels:
     reality_public_key: fFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaAbBcC
     reality_private_key: ''
     reality_short_id: 33ff44aa55bb66cc
-
-# ── Cascade Web UI ────────────────────────────────────────────────────────────
-# Если заполнена хотя бы одна запись — бот использует Cascade API вместо
-# прямых docker exec вызовов.
-#
-# Серверы задаются по аналогии с panels: cascade0, cascade1, ... cascadeN.
-#
-# Поля:
-#   label       — отображаемое имя в дашборде бота
-#   url         — адрес Cascade UI (http://host:port)
-#   api_key     — токен из Cascade UI → Settings → Tokens
-#   username    — логин (если нет api_key)
-#   password    — пароль (если нет api_key)
-#   enabled     — true/false, по умолчанию true
-#   version     — опционально: принудить к "v1" или "v2"
-#
-# ── Приоритет авторизации ─────────────────────────────────────────────────────
-#
-#   1. api_key заполнен
-#        → прямое подключение по Bearer-токену (рекомендуется)
-#
-#   2. api_key пуст, password заполнен
-#        → прямое подключение через login + password,
-#          бот автоматически получает токен при старте
-#
-#   3. api_key и password оба пусты
-#        → remote-only: бот не подключается напрямую,
-#          интерфейсы сервера будут видны только если он добавлен
-#          как Remote через Cascade UI другого сервера
-#          (autodiscovery через /api/remotes)
-#
-# ── Autodiscovery Remotes ─────────────────────────────────────────────────────
-#   Каждый сервер с авторизацией (вариант 1 или 2) автоматически опрашивает
-#   /api/remotes и подтягивает интерфейсы всех подключённых Remote-серверов
-#   на дашборд без дополнительной настройки в config.yaml.
-#
-# ── Примеры ───────────────────────────────────────────────────────────────────
-#
-# Вариант 1 — api_key (рекомендуется):
-#
-# cascades:
-#   cascade0:
-#     label: "VPS-Finland"
-#     url: "http://localhost:51821"
-#     api_key: "ws_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-#     enabled: true
-#
-# Вариант 2 — login + password:
-#
-# cascades:
-#   cascade0:
-#     label: "VPS-Germany"
-#     url: "http://10.0.0.2:51821"
-#     username: "admin"
-#     password: "секретный-пароль"
-#
-# Вариант 3 — remote-only (сервер добавлен через Cascade UI):
-#
-# cascades:
-#   cascade0:
-#     label: "Primary"
-#     url: "http://localhost:51821"
-#     api_key: "ws_токен"
-#   cascade1:
-#     label: "Remote VPS"
-#     url: "http://remote.example.com:51821"
-#     # api_key и password не заполнены → autodiscovery через cascade0
-#
-# Все три варианта можно комбинировать в одном config.yaml.
-#
 cascades:
   cascade0:
     api_key: ws_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
