@@ -7746,7 +7746,7 @@ async def show_download_platform(callback_query: types.CallbackQuery):
         [InlineKeyboardButton(text=app["name"], url=app["url"])]
         for app in platform["apps"]
     ]
-    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="app_download")])
+    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="app_download")])
     await callback_query.message.edit_text(
         f"{platform['name']} — <b>выберите приложение:</b>",
         parse_mode="HTML",
