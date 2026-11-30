@@ -7706,7 +7706,7 @@ async def show_download_menu(callback_query: types.CallbackQuery):
         [InlineKeyboardButton(text=p["name"], callback_data=p.get("callback", f"app_platform_{i}"))]
         for i, p in enumerate(_apps_platforms)
     ]
-    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_start")])
+    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     text = "📱 <b>Скачать приложение</b>\n\nВыберите платформу:"
     try:
