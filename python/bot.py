@@ -184,62 +184,52 @@ def get_available_panels() -> list:
 
 
 def _build_panels_block() -> str:
-    """Компактный список всех панелей: алиас, локация, доступность."""
+    """Компактный список панелей для обычного пользователя (без URL)."""
     panels = config.panel_manager.get_all_panels()
     if not panels:
         return ""
     lines = []
     for panel_id, p in panels.items():
-        status = "🟢" if get_panel_online_status(panel_id) else "🔴"
+        online = get_panel_online_status(panel_id)
+        dot = "🟢" if online else "🔴"
         location = p.location_label or ''
-        loc_part = f" · <code>{location}</code>" if location else ""
-        lines.append(f"{status} <b>{p.alias}</b>{loc_part}")
+        loc_part = f" ({location})" if location else ""
+        lines.append(f"{dot} <b>{p.alias}</b>{loc_part}")
     return "\n".join(lines) + "\n\n"
 
 
 def _build_panels_block_admin() -> str:
-    """Список панелей для главного меню администратора — формат как в окне Панели 3xui."""
+    """Компактный список панелей для администратора: ✅🟢 alias(link) (location)."""
     panels = config.panel_manager.get_all_panels()
     if not panels:
         return ""
     current_panel_id = config.panel_manager.get_current_panel_id()
     lines = []
     for panel_id, p in panels.items():
-        online_icon = "🟢 Онлайн" if get_panel_online_status(panel_id) else "🔴 Оффлайн"
+        online = get_panel_online_status(panel_id)
+        dot = "🟢" if online else "🔴"
         is_current = panel_id == current_panel_id
-        panel_icon = "✅" if is_current else "⏸️"
+        cur = "✅" if is_current else ""
         location = p.location_label or ''
-        location_str = f" ({location})" if location else ""
+        loc_part = f" ({location})" if location else ""
         url = getattr(p, 'xui_url', '') or ''
-        panel_id_str = (
-            f"<a href=\"{url}\">{panel_id}</a>" if url else f"<code>{panel_id}</code>"
-        )
-        line = (
-            f"{panel_icon} <b>{p.alias}</b>{location_str}\n"
-            f"   {online_icon}  |  🆔 {panel_id_str}"
-        )
-        lines.append(line)
+        name = f"<a href=\"{url}\">{p.alias}</a>" if url else f"<b>{p.alias}</b>"
+        lines.append(f"{cur}{dot} {name}{loc_part}")
     return "\n".join(lines) + "\n\n"
 
 
 def _build_cascade_block_admin() -> str:
-    """Список Cascade-серверов для главного меню администратора."""
+    """Компактный список Cascade-серверов для администратора: 🟢 label(link)."""
     cascade_servers = config.get_cascade_servers()
     if not cascade_servers:
         return ""
     lines = []
     for srv in cascade_servers:
         online = _cascade_online.get(srv.cascade_id, True)
-        online_icon = "🟢 Онлайн" if online else "🔴 Оффлайн"
+        dot = "🟢" if online else "🔴"
         url = srv.url or ''
-        id_str = (
-            f"<a href=\"{url}\">{srv.cascade_id}</a>" if url else f"<code>{srv.cascade_id}</code>"
-        )
-        line = (
-            f"⏸️ <b>{srv.label}</b>\n"
-            f"   {online_icon}  |  🆔 {id_str}"
-        )
-        lines.append(line)
+        name = f"<a href=\"{url}\">{srv.label}</a>" if url else f"<b>{srv.label}</b>"
+        lines.append(f"{dot} {name}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -348,7 +338,7 @@ class SetUserAliasState(StatesGroup):
 async def on_create_key(callback_query: types.CallbackQuery):
     """Подменю: Бессрочный ключ / Временный ключ"""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -403,7 +393,7 @@ async def _send_comment_choice(chat_id: int, state: FSMContext, key_type: str, c
 async def on_key_duration(callback_query: types.CallbackQuery):
     """Подменю: VLESS ключ / AWG 3.0 ключ (неактивен)"""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     duration_type = callback_query.data  # key_duration_new | key_duration_temp
@@ -452,7 +442,7 @@ async def on_key_proto_awg_no_cascade(callback_query: types.CallbackQuery):
 async def on_key_proto_awg(callback_query: types.CallbackQuery, state: FSMContext):
     """Шаг 1 AWG: показываем список Cascade-серверов для выбора"""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     duration_type = callback_query.data.split(":", 1)[1]  # key_duration_new | key_duration_temp
@@ -527,7 +517,7 @@ async def on_awg_select_cascade(callback_query: types.CallbackQuery, state: FSMC
     Для временного — сохраняем iface_id в state и переходим к выбору срока.
     """
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     cascade_id = callback_query.data.split(":", 1)[1]
@@ -620,9 +610,15 @@ async def on_awg_select_cascade(callback_query: types.CallbackQuery, state: FSMC
         # ── Бессрочный: сразу создаём пира ────────────────────────────────
         username = callback_query.from_user.username
         if not username:
-            username = (callback_query.from_user.first_name or "user").lower().replace(" ", "_")
+            first_name = (callback_query.from_user.first_name or "")
+            if first_name.isascii():
+                username = first_name.lower().replace(" ", "_") or "user"
+            else:
+                username = str(callback_query.from_user.id)
 
-        suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+        _raw_alias = config.users_db.get_user_alias(callback_query.from_user.id) or ""
+        _safe_alias = re.sub(r"[^A-Za-z0-9_]", "", _raw_alias.replace(" ", "_"))
+        suffix = _safe_alias if _safe_alias else "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
         peer_name = f"{username}_{suffix}"
 
         await status_msg.edit_text(f"⏳ Создаю ключ <b>{peer_name}</b>...", parse_mode="HTML")
@@ -675,7 +671,7 @@ async def on_awg_select_cascade(callback_query: types.CallbackQuery, state: FSMC
 async def on_awg_select_duration(callback_query: types.CallbackQuery, state: FSMContext):
     """Шаг 3 AWG (временный): выбор срока → создаём пира → сохраняем в БД."""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     dur_code = callback_query.data.split(":", 1)[1]  # 1h | 1d | 3d | 7d | 30d
@@ -713,9 +709,15 @@ async def on_awg_select_duration(callback_query: types.CallbackQuery, state: FSM
 
     username = callback_query.from_user.username
     if not username:
-        username = (callback_query.from_user.first_name or "user").lower().replace(" ", "_")
+        first_name = (callback_query.from_user.first_name or "")
+        if first_name.isascii():
+            username = first_name.lower().replace(" ", "_") or "user"
+        else:
+            username = str(callback_query.from_user.id)
 
-    suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+    _raw_alias = config.users_db.get_user_alias(callback_query.from_user.id) or ""
+    _safe_alias = re.sub(r"[^A-Za-z0-9_]", "", _raw_alias.replace(" ", "_"))
+    suffix = _safe_alias if _safe_alias else "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
     peer_name = f"{username}_{suffix}"
 
     status_msg = await bot.send_message(
@@ -786,7 +788,7 @@ async def on_awg_select_duration(callback_query: types.CallbackQuery, state: FSM
 async def on_comment_choice_add(callback_query: types.CallbackQuery, state: FSMContext):
     """Пользователь выбрал «добавить комментарий» — показываем форму ввода."""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     key_type = callback_query.data.split(":", 1)[1]
@@ -819,7 +821,7 @@ async def on_comment_choice_add(callback_query: types.CallbackQuery, state: FSMC
 async def on_comment_choice_skip(callback_query: types.CallbackQuery, state: FSMContext):
     """Пользователь выбрал «без комментария» — создаём ключ с пустым комментарием."""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     key_type = callback_query.data.split(":", 1)[1]
@@ -1015,6 +1017,7 @@ async def on_awg_show_qr(callback_query: types.CallbackQuery):
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download")],
                 [InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")],
             ]),
         )
@@ -1032,7 +1035,7 @@ async def on_awg_show_qr(callback_query: types.CallbackQuery):
 async def on_key_proto_vless(callback_query: types.CallbackQuery, state: FSMContext):
     """Перенаправляет в flow создания ключа (бессрочный или временный)"""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     duration_type = callback_query.data.split(":", 1)[1]  # key_duration_new | key_duration_temp
@@ -1147,7 +1150,7 @@ async def on_cascade_offline(callback_query: types.CallbackQuery):
 async def on_select_panel_new(callback_query: types.CallbackQuery, state: FSMContext):
     panel_id = callback_query.data.split(":", 1)[1]
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     # Повторная проверка онлайн-статуса (мог измениться пока открыто меню)
     if not get_panel_online_status(panel_id):
@@ -1174,7 +1177,7 @@ async def on_select_panel_new(callback_query: types.CallbackQuery, state: FSMCon
 async def on_select_panel_temp(callback_query: types.CallbackQuery, state: FSMContext):
     panel_id = callback_query.data.split(":", 1)[1]
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     # Повторная проверка онлайн-статуса
     if not get_panel_online_status(panel_id):
@@ -1250,7 +1253,7 @@ async def cmd_start(message: Message, state: FSMContext):
 
     # Проверка на блокировку администратором
     if is_blocked_by_admin(user_id):
-        await message.answer("⛔ Вы заблокированы администратором.")
+        await message.answer("⛔ Повторите позже")
         return
 
     # Проверка наличия активных ключей у пользователя (автодобавление)
@@ -1371,7 +1374,7 @@ async def cmd_start(message: Message, state: FSMContext):
 async def cmd_new(message: Message, state: FSMContext):
     if not is_allowed(message.from_user.id):
         if not config.users_db.has_pending_request(message.from_user.id):
-            await message.answer("⛔ Доступ запрещен. Пожалуйста, сначала выполните /start")
+            await message.answer("⛔ Повторите позже. Пожалуйста, сначала выполните /start")
         return
     if is_blocked_by_admin(message.from_user.id):
         await message.answer("⛔ Вы заблокированы.")
@@ -1492,10 +1495,10 @@ async def process_new_comment(message: Message, state: FSMContext):
 async def cmd_temp_key(message: Message, state: FSMContext):
     if not is_allowed(message.from_user.id):
         if not config.users_db.has_pending_request(message.from_user.id):
-            await message.answer("⛔ Доступ запрещен. Пожалуйста, сначала выполните /start")
+            await message.answer("⛔ Повторите позже")
         return
     if is_blocked_by_admin(message.from_user.id):
-        await message.answer("⛔ Вы заблокированы администратором.")
+        await message.answer("⛔ Повторите позже")
         return
     await state.set_state(TempKeyState.waiting_for_panel)
     loading_msg = await message.answer(
@@ -1641,7 +1644,7 @@ async def process_tempkey_comment(message: Message, state: FSMContext):
 async def cmd_my_clients(message: Message):
     if not is_allowed(message.from_user.id):
         if not config.users_db.has_pending_request(message.from_user.id):
-            await message.answer("⛔ Доступ запрещен. Пожалуйста, сначала выполните /start")
+            await message.answer("⛔ Повторите позже. Пожалуйста, сначала выполните /start")
         return
 
     username = message.from_user.username
@@ -1790,7 +1793,7 @@ async def show_my_key_link(callback_query: types.CallbackQuery):
 @dp.message(Command("users"))
 async def cmd_list_users(message: Message):
     if not is_admin(message.from_user.id):
-        await message.answer("⛔ Отказано в доступе.")
+        await message.answer("⛔ Повторите позже.")
         return
 
     users = config.users_db.list_users()
@@ -1846,7 +1849,7 @@ _ukeys_cache: dict = {}
 @dp.message(Command("allclients"))
 async def cmd_all_clients(message: Message):
     if not is_admin(message.from_user.id):
-        await message.answer("⛔ Отказано в доступе.")
+        await message.answer("⛔ Повторите позже.")
         return
 
     try:
@@ -1983,7 +1986,7 @@ async def cmd_all_clients(message: Message):
 async def show_all_client_details(callback_query: types.CallbackQuery):
     """Показать детальную информацию о ключе из списка всех ключей"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     client_uuid = callback_query.data.split('_', 1)[1]
@@ -2078,7 +2081,7 @@ async def show_all_client_details(callback_query: types.CallbackQuery):
 async def show_client_key(callback_query: types.CallbackQuery):
     """Показать VLESS ключ и QR-код"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     client_uuid = callback_query.data.split('_', 1)[1]
@@ -2119,7 +2122,7 @@ async def show_client_key(callback_query: types.CallbackQuery):
 async def enable_client(callback_query: types.CallbackQuery):
     """Включить ключ"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     client_uuid = callback_query.data.split('_', 1)[1]
@@ -2148,7 +2151,7 @@ async def enable_client(callback_query: types.CallbackQuery):
 async def disable_client(callback_query: types.CallbackQuery):
     """Выключить ключ"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     client_uuid = callback_query.data.split('_', 1)[1]
@@ -2451,7 +2454,7 @@ async def show_qr_code(callback_query: types.CallbackQuery):
 async def refresh_allclients(callback_query: types.CallbackQuery):
     """Обновить список всех ключей с очисткой кеша"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     try:
@@ -2481,7 +2484,7 @@ async def refresh_allclients(callback_query: types.CallbackQuery):
 async def back_to_allclients(callback_query: types.CallbackQuery, is_refresh: bool = False):
     """Вернуться к списку всех ключей"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     try:
@@ -2665,7 +2668,7 @@ async def back_to_allclients(callback_query: types.CallbackQuery, is_refresh: bo
 async def cmd_help(message: Message):
     if not is_allowed(message.from_user.id):
         if not config.users_db.has_pending_request(message.from_user.id):
-            await message.answer("⛔ Доступ запрещен. Отправьте /start для запроса доступа.")
+            await message.answer("⛔ Повторите позже. Отправьте /start для запроса доступа.")
         return
 
     if is_admin(message.from_user.id):
@@ -2751,7 +2754,7 @@ async def process_request_access(callback_query: types.CallbackQuery):
 @dp.callback_query(lambda c: c.data == "cleanup_expired")
 async def process_cleanup_expired(callback_query: types.CallbackQuery):
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.message.edit_text("🔄 Удаление просроченных ключей...")
@@ -2809,7 +2812,7 @@ async def process_cleanup_expired(callback_query: types.CallbackQuery):
 @dp.callback_query(lambda c: c.data and c.data.startswith(('approve_', 'deny_')))
 async def process_admin_decision(callback_query: types.CallbackQuery):
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     action, user_id_str = callback_query.data.split('_')
@@ -2848,7 +2851,7 @@ async def process_admin_decision(callback_query: types.CallbackQuery):
 async def process_reset_pending(callback_query: types.CallbackQuery):
     """Сброс статуса ожидающего запроса — пользователь сможет отправить запрос заново."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split("_", 2)[2])
@@ -2885,7 +2888,7 @@ async def process_reset_pending(callback_query: types.CallbackQuery):
 @dp.callback_query(lambda c: c.data and c.data.startswith('temp_'))
 async def process_temp_key_request(callback_query: types.CallbackQuery):
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     # Парсим данные: temp_1h_123456 -> duration=1h, user_id=123456
@@ -2993,7 +2996,7 @@ async def process_pay_request(callback_query: types.CallbackQuery, state: FSMCon
     Если кандидат уже подтвердил оплату и ждёт ссылку — сразу открываем ввод ссылки.
     """
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split("_", 2)[2])
@@ -3171,7 +3174,7 @@ async def process_pay_confirm(callback_query: types.CallbackQuery):
 async def process_pay_send_link(callback_query: types.CallbackQuery, state: FSMContext):
     """Переводит администратора в режим ожидания ввода ссылки."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -3283,6 +3286,40 @@ class UsersImportState(StatesGroup):
 
 class AppsImportState(StatesGroup):
     waiting_for_file = State()
+
+
+class ConfigImportState(StatesGroup):
+    waiting_for_file = State()
+
+
+@dp.message(ConfigImportState.waiting_for_file)
+async def process_config_import(message: Message, state: FSMContext):
+    """Принимает файл config.yaml и заменяет существующий."""
+    if not is_admin(message.from_user.id):
+        return
+    if not message.document:
+        await message.answer("❌ Нужно отправить файл. Для отмены нажмите /start")
+        return
+    if not message.document.file_name.endswith(".yaml"):
+        await message.answer("❌ Файл должен быть .yaml. Для отмены нажмите /start")
+        return
+    try:
+        file = await bot.get_file(message.document.file_id)
+        buf = BytesIO()
+        await bot.download_file(file.file_path, buf)
+        raw = buf.getvalue()
+        config_path = config.config_manager.config_path
+        with open(config_path, "wb") as f:
+            f.write(raw)
+        await state.clear()
+        await message.answer(
+            "✅ <b>config.yaml успешно заменён!</b>\n\n"
+            "Для применения настроек перезапустите контейнер вручную.",
+            parse_mode="HTML"
+        )
+    except Exception as e:
+        logger.error(f"Ошибка импорта config.yaml: {e}")
+        await message.answer(f"❌ Ошибка при импорте: {e}\n\nФайл не сохранён.")
 
 
 @dp.message(AppsImportState.waiting_for_file)
@@ -3595,11 +3632,11 @@ async def handle_unknown(message: Message, state: FSMContext):
     user_id = message.from_user.id
 
     if is_blocked_by_admin(user_id):
-        await message.answer("⛔ Вы заблокированы администратором. Обратитесь к администратору.")
+        await message.answer("⛔ Повторите позже")
         return
 
     if is_flood_blocked(user_id):
-        await message.answer("⛔ Вы временно заблокированы за флуд. Попробуйте позже.")
+        await message.answer("⛔ Вы временно заблокированы за флуд.")
         return
 
     if not is_allowed(user_id):
@@ -3638,7 +3675,7 @@ async def handle_unknown(message: Message, state: FSMContext):
 async def show_server_status(callback_query: types.CallbackQuery, state: FSMContext, is_refresh: bool = False):
     """Показать состояние сервера (только для администратора)"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     # Очищаем состояние при открытии нового окна
@@ -3703,7 +3740,7 @@ async def show_server_status(callback_query: types.CallbackQuery, state: FSMCont
 async def export_json_config(callback_query: types.CallbackQuery, state: FSMContext):
     """Экспорт JSON конфигурации подключения"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     await callback_query.answer("⏳ Формирую JSON конфиг...")
@@ -3768,7 +3805,7 @@ async def export_json_config(callback_query: types.CallbackQuery, state: FSMCont
 async def backup_menu(callback_query: types.CallbackQuery, state: FSMContext):
     """Открыть меню выбора типа бэкапа."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -3783,7 +3820,7 @@ async def backup_menu(callback_query: types.CallbackQuery, state: FSMContext):
             InlineKeyboardButton(text="📦 Полный бэкап",   callback_data="backup_full"),
         ],
         [
-            InlineKeyboardButton(text="📄 Показать config.yaml", callback_data="show_config_yaml"),
+            InlineKeyboardButton(text="📥 Импорт Config.yaml", callback_data="import_config_yaml"),
         ],
         [
             InlineKeyboardButton(text="🔙 Назад",          callback_data="server_status"),
@@ -3805,7 +3842,7 @@ async def backup_menu(callback_query: types.CallbackQuery, state: FSMContext):
 async def show_config_yaml(callback_query: types.CallbackQuery):
     """Показать содержимое config.yaml администратору в текстовом виде."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -3839,6 +3876,23 @@ async def show_config_yaml(callback_query: types.CallbackQuery):
         )
 
 
+
+
+@dp.callback_query(lambda c: c.data == "import_config_yaml")
+async def start_import_config_yaml(callback_query: types.CallbackQuery, state: FSMContext):
+    """Просит администратора отправить файл config.yaml."""
+    if not is_admin(callback_query.from_user.id):
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
+        return
+    await callback_query.answer()
+    await state.set_state(ConfigImportState.waiting_for_file)
+    await callback_query.message.answer(
+        "📥 <b>Импорт Config.yaml</b>\n\n"
+        "Отправьте файл <code>config.yaml</code> в этот чат.\n"
+        "После загрузки файл будет заменён — перезапустите контейнер вручную для применения настроек.\n"
+        "Для отмены нажмите /start",
+        parse_mode="HTML"
+    )
 
 
 async def _send_backup_result(
@@ -3880,7 +3934,7 @@ async def _send_backup_result(
 async def do_backup_system(callback_query: types.CallbackQuery, state: FSMContext):
     """Бэкап только системных файлов."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
 
@@ -3909,7 +3963,7 @@ async def do_backup_system(callback_query: types.CallbackQuery, state: FSMContex
 async def do_backup_3xui(callback_query: types.CallbackQuery, state: FSMContext):
     """Бэкап только панелей 3x-ui."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
 
@@ -3938,7 +3992,7 @@ async def do_backup_3xui(callback_query: types.CallbackQuery, state: FSMContext)
 async def do_backup_cascade(callback_query: types.CallbackQuery, state: FSMContext):
     """Бэкап только Cascade серверов."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
 
@@ -3968,7 +4022,7 @@ async def create_backup(callback_query: types.CallbackQuery, state: FSMContext):
     """Создать полный бэкап системы — только для администратора."""
     # ── Проверка прав: только главный администратор ────────────────────────────
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -4122,7 +4176,7 @@ def _fmt_resource(label: str, icon: str, value, threshold: float, alert_on: bool
 async def show_notification_settings(callback_query: types.CallbackQuery, state: FSMContext):
     """Экран 1 — список серверов с уведомлениями"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     await _refresh_panel_states_now()
@@ -4207,7 +4261,7 @@ async def show_panel_notification(callback_query: types.CallbackQuery, state: FS
                                   _panel_id_override: str = None):
     """Экран 2 — настройки уведомлений конкретной панели"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     if not _already_answered:
         await callback_query.answer()
@@ -4300,7 +4354,7 @@ async def show_panel_notification(callback_query: types.CallbackQuery, state: FS
 async def toggle_panel_alert(callback_query: types.CallbackQuery, state: FSMContext):
     """ntoggle_{panel_id}_{resource}"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     parts    = callback_query.data.split("_", 2)  # ['ntoggle', panel_id, resource]
     panel_id = parts[1]
@@ -4320,7 +4374,7 @@ async def toggle_panel_alert(callback_query: types.CallbackQuery, state: FSMCont
 async def start_edit_panel_threshold(callback_query: types.CallbackQuery, state: FSMContext):
     """nedit_{panel_id}_{resource}"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     parts    = callback_query.data.split("_", 2)
     panel_id = parts[1]
@@ -4343,7 +4397,7 @@ async def start_edit_panel_threshold(callback_query: types.CallbackQuery, state:
 async def refresh_server_status(callback_query: types.CallbackQuery, state: FSMContext):
     """Обновить статус сервера"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     await callback_query.answer("🔄 Обновление...")
@@ -4355,7 +4409,7 @@ async def refresh_server_status(callback_query: types.CallbackQuery, state: FSMC
 async def back_to_server_status(callback_query: types.CallbackQuery, state: FSMContext):
     """Вернуться к окну состояния сервера"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     await callback_query.answer()
@@ -4367,7 +4421,7 @@ async def back_to_server_status(callback_query: types.CallbackQuery, state: FSMC
 async def show_users_list(callback_query: types.CallbackQuery, state: FSMContext, is_refresh: bool = False):
     """Показать список пользователей (только для администратора)"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await state.clear()
@@ -4442,7 +4496,7 @@ async def show_users_list(callback_query: types.CallbackQuery, state: FSMContext
 async def refresh_users(callback_query: types.CallbackQuery, state: FSMContext):
     """Обновить список пользователей"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer("🔄 Обновление...")
@@ -4453,7 +4507,7 @@ async def refresh_users(callback_query: types.CallbackQuery, state: FSMContext):
 async def show_pending_requests(callback_query: types.CallbackQuery):
     """Показать список ожидающих запросов на доступ"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -4505,7 +4559,7 @@ async def show_pending_requests(callback_query: types.CallbackQuery):
 async def show_pending_card(callback_query: types.CallbackQuery):
     """Показать карточку ожидающего запроса с кнопками решения"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split("_", 2)[2])
@@ -4582,7 +4636,7 @@ def _build_pay_prices_keyboard() -> InlineKeyboardMarkup:
 async def show_pay_prices(callback_query: types.CallbackQuery):
     """Экран управления расценками на периоды доступа."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
 
@@ -4615,7 +4669,7 @@ async def noop_callback(callback_query: types.CallbackQuery):
 async def process_set_price(callback_query: types.CallbackQuery, state: FSMContext):
     """Запрашивает у администратора новую цену для выбранного периода."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
 
@@ -4638,7 +4692,7 @@ async def process_set_price(callback_query: types.CallbackQuery, state: FSMConte
 async def show_user_card(callback_query: types.CallbackQuery, state: FSMContext):
     """Показать карточку пользователя с кнопками управления"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позжее", show_alert=True)
         return
 
     target_user_id = int(callback_query.data.split('_')[2])
@@ -4695,7 +4749,7 @@ async def show_user_card(callback_query: types.CallbackQuery, state: FSMContext)
 async def set_alias_start(callback_query: types.CallbackQuery, state: FSMContext):
     """Начало ввода алиаса для пользователя."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     target_user_id = int(callback_query.data[len('set_alias_'):])
@@ -4814,7 +4868,7 @@ async def _get_user_awg_keys_all_cascades(username: str) -> list:
 async def show_user_keys_list(callback_query: types.CallbackQuery):
     """Список всех ключей пользователя (включая неактивные) — категорийный выбор."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     target_user_id = int(callback_query.data.split('_')[2])
@@ -4831,8 +4885,10 @@ async def show_user_keys_list(callback_query: types.CallbackQuery):
         users = config.users_db.list_users()
         user_row = next((r for r in users if r[0] == target_user_id), None)
         username = user_row[1] if user_row else None
+        alias = (user_row[3] if user_row and len(user_row) > 3 else None) or ''
         search_name  = username if username else str(target_user_id)
-        display_name = f"@{username}" if username else f"ID: {target_user_id}"
+        base_name    = f"@{username}" if username else f"ID: {target_user_id}"
+        display_name = f"{base_name} ({alias})" if alias else base_name
 
         vless_keys = await _get_user_keys_all_panels(search_name)
         awg_keys   = await _get_user_awg_keys_all_cascades(search_name)
@@ -4909,7 +4965,7 @@ async def _send_ukeys_category(chat_id: int, target_user_id: int, edit_message=N
 async def show_ukeys_category(callback_query: types.CallbackQuery):
     """Показывает список ключей выбранной категории для конкретного пользователя (админ)."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     data = callback_query.data
@@ -4991,7 +5047,7 @@ async def show_ukeys_category(callback_query: types.CallbackQuery):
 async def ukeys_back_to_category(callback_query: types.CallbackQuery):
     """Возврат к выбору категории для пользователя (админ, без перезагрузки)."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     target_user_id = int(callback_query.data[len('ukeys_back_'):])
     await callback_query.answer()
@@ -5002,7 +5058,7 @@ async def ukeys_back_to_category(callback_query: types.CallbackQuery):
 async def show_user_key_detail(callback_query: types.CallbackQuery):
     """Окно с информацией о конкретном ключе пользователя"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     idx = int(callback_query.data[4:])
@@ -5202,7 +5258,7 @@ def _build_key_detail_text_and_keyboard(client, panel_id, panel_cfg, idx):
 async def handle_user_key_action(callback_query: types.CallbackQuery):
     """Действия с ключом пользователя: показать QR / включить / выключить"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     data = callback_query.data
@@ -5372,7 +5428,7 @@ async def _show_main_menu(callback_query: types.CallbackQuery, state: FSMContext
         logger.error(f"Ошибка обновления конфигурации: {e}")
 
     if not is_allowed(user_id):
-        await callback_query.message.edit_text("⛔ Отказано в доступе.")
+        await callback_query.message.edit_text("⛔ Повторите позже.")
         return
 
     if is_admin(user_id):
@@ -5423,7 +5479,7 @@ async def _show_main_menu(callback_query: types.CallbackQuery, state: FSMContext
 async def show_status_servers(callback_query: types.CallbackQuery):
     """Кнопка 'Статус' — живая проверка и отображение доступности серверов."""
     if not is_allowed(callback_query.from_user.id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     await callback_query.message.answer("⏳ Проверяю доступность серверов...", parse_mode="HTML")
@@ -5461,7 +5517,7 @@ async def callback_cmd_new(callback_query: types.CallbackQuery, state: FSMContex
         if config.users_db.has_pending_request(user_id):
             await callback_query.answer()
         else:
-            await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+            await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     if is_blocked_by_admin(user_id):
         await callback_query.answer("⛔ Вы заблокированы администратором", show_alert=True)
@@ -5509,7 +5565,7 @@ async def callback_cmd_tempkey(callback_query: types.CallbackQuery, state: FSMCo
         if config.users_db.has_pending_request(user_id):
             await callback_query.answer()
         else:
-            await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+            await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     if is_blocked_by_admin(user_id):
         await callback_query.answer("⛔ Вы заблокированы администратором", show_alert=True)
@@ -5566,7 +5622,7 @@ async def callback_cmd_myclients(callback_query: types.CallbackQuery, state: FSM
         if config.users_db.has_pending_request(user_id):
             await callback_query.answer()
         else:
-            await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+            await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     
     if is_blocked_by_admin(user_id):
@@ -5784,7 +5840,7 @@ async def refresh_myclients(callback_query: types.CallbackQuery, state: FSMConte
 
     # Проверка доступа
     if not is_allowed(user_id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     if is_blocked_by_admin(user_id):
@@ -5880,7 +5936,7 @@ async def callback_cmd_allclients(callback_query: types.CallbackQuery, state: FS
     
     # Проверка прав администратора
     if not is_admin(user_id):
-        await callback_query.answer("⛔ Доступ запрещен. Только для администратора.", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже. Только для администратора.", show_alert=True)
         return
     
     # Перенаправляем на back_to_allclients для единого отображения
@@ -5891,17 +5947,13 @@ async def callback_cmd_allclients(callback_query: types.CallbackQuery, state: FS
 async def process_doblock_user(callback_query: types.CallbackQuery, state: FSMContext):
     """Заблокировать пользователя"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split('_')[1])
 
     try:
         if config.users_db.block_user(user_id, callback_query.from_user.id):
-            try:
-                await bot.send_message(user_id, "⛔ Вы заблокированы администратором.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
@@ -5920,17 +5972,13 @@ async def process_doblock_user(callback_query: types.CallbackQuery, state: FSMCo
 async def process_dounblock_user(callback_query: types.CallbackQuery, state: FSMContext):
     """Разблокировать пользователя"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split('_')[1])
 
     try:
         if config.users_db.unblock_user(user_id):
-            try:
-                await bot.send_message(user_id, "✅ Вы разблокированы администратором.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
@@ -5949,7 +5997,7 @@ async def process_dounblock_user(callback_query: types.CallbackQuery, state: FSM
 async def process_doremove_user(callback_query: types.CallbackQuery, state: FSMContext):
     """Удалить пользователя"""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     user_id = int(callback_query.data.split('_')[1])
@@ -5960,10 +6008,6 @@ async def process_doremove_user(callback_query: types.CallbackQuery, state: FSMC
 
     try:
         if config.users_db.remove_user(user_id):
-            try:
-                await bot.send_message(user_id, "⛔ Ваш доступ отозван.")
-            except:
-                pass
             ok_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ OK", callback_data="show_users")]
             ])
@@ -5982,7 +6026,7 @@ async def process_doremove_user(callback_query: types.CallbackQuery, state: FSMC
 async def start_import_users_db(callback_query: types.CallbackQuery, state: FSMContext):
     """Запросить файл bot_users.db для импорта пользователей."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     await state.set_state(UsersImportState.waiting_for_file)
@@ -6006,7 +6050,7 @@ async def show_panels_list(callback_query: types.CallbackQuery, state: FSMContex
     
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.message.answer("⛔ Доступ запрещен")
+        await callback_query.message.answer("⛔ Повторите позже")
         return
     
     try:
@@ -6810,7 +6854,7 @@ async def select_panel_to_connect(callback_query: types.CallbackQuery, state: FS
 
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.message.answer("⛔ Доступ запрещен")
+        await callback_query.message.answer("⛔ Повторите позже")
         return
 
     await _refresh_panel_states_now()
@@ -6827,7 +6871,7 @@ async def refresh_servers(callback_query: types.CallbackQuery, state: FSMContext
     """Обновить экран Серверы"""
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await _refresh_panel_states_now()
@@ -7216,7 +7260,7 @@ async def show_stability_chart(callback_query: types.CallbackQuery, state: FSMCo
 
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer("📊 Строю графики...")
@@ -7295,7 +7339,7 @@ async def show_stability_chart_v2(callback_query: types.CallbackQuery, state: FS
     """Тепловая карта v2 — разбивка по временным слотам"""
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer("📊 Строю график...")
@@ -7348,7 +7392,7 @@ async def show_stability_timeline(callback_query: types.CallbackQuery, state: FS
     """Timeline-лента стабильности серверов"""
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.answer("⛔ Доступ запрещен", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer("📈 Строю timeline...")
@@ -7407,7 +7451,7 @@ async def connect_to_panel(callback_query: types.CallbackQuery, state: FSMContex
 
     user_id = callback_query.from_user.id
     if not is_admin(user_id):
-        await callback_query.message.answer("⛔ Доступ запрещен")
+        await callback_query.message.answer("⛔ Повторите позже")
         return
 
     try:
@@ -7505,7 +7549,7 @@ async def connect_to_panel(callback_query: types.CallbackQuery, state: FSMContex
 async def panel_json_configs(callback_query: types.CallbackQuery, state: FSMContext):
     """Отправляет JSON-файлы текущей панели: inbounds, clients, outbound_subs, routing."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
 
     await callback_query.answer()
@@ -7702,7 +7746,7 @@ async def show_download_platform(callback_query: types.CallbackQuery):
         [InlineKeyboardButton(text=app["name"], url=app["url"])]
         for app in platform["apps"]
     ]
-    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="app_download")])
+    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="app_download")])
     await callback_query.message.edit_text(
         f"{platform['name']} — <b>выберите приложение:</b>",
         parse_mode="HTML",
@@ -7718,7 +7762,7 @@ async def show_download_platform(callback_query: types.CallbackQuery):
 async def show_app_settings(callback_query: types.CallbackQuery, state: FSMContext):
     """Меню настройки приложений."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     platforms_info = "\n".join(
@@ -7728,11 +7772,9 @@ async def show_app_settings(callback_query: types.CallbackQuery, state: FSMConte
     text = (
         "⚙️ <b>Настройка приложений</b>\n\n"
         f"Текущие платформы:\n{platforms_info}\n\n"
-        "Экспорт — скачать текущий <code>apps.yaml</code>.\n"
         "Импорт — отправить изменённый файл для обновления кнопок."
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📤 Экспорт apps.yaml", callback_data="export_apps_config")],
         [InlineKeyboardButton(text="📥 Импорт apps.yaml", callback_data="import_apps_config")],
         [InlineKeyboardButton(text="🔙 Назад", callback_data="server_status")],
     ])
@@ -7743,7 +7785,7 @@ async def show_app_settings(callback_query: types.CallbackQuery, state: FSMConte
 async def export_apps_config(callback_query: types.CallbackQuery):
     """Отправляет текущий apps.yaml администратору."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer("⏳ Формирую файл...")
     try:
@@ -7767,7 +7809,7 @@ async def export_apps_config(callback_query: types.CallbackQuery):
 async def start_import_apps_config(callback_query: types.CallbackQuery, state: FSMContext):
     """Просит администратора отправить файл apps.yaml."""
     if not is_admin(callback_query.from_user.id):
-        await callback_query.answer("⛔ Отказано в доступе", show_alert=True)
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
     await callback_query.answer()
     await state.set_state(AppsImportState.waiting_for_file)
