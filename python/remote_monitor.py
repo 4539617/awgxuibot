@@ -259,15 +259,12 @@ class RemoteMonitor:
         now = datetime.now()
         if available:
             text = (
-                f"✅ <b>Панель восстановлена</b>\n\n"
-                f"🖥️ <b>{panel_id} · {alias}</b>\n\n"
+                f"🟢 <b>{alias}</b> связь восстановлена\n"
                 f"⏰ {now.strftime('%H:%M:%S')}"
             )
         else:
             text = (
-                f"🔴 <b>ПАНЕЛЬ НЕДОСТУПНА</b>\n\n"
-                f"🖥️ <b>{panel_id} · {alias}</b>\n\n"
-                f"Не отвечает {self.threshold_check_count} раза подряд\n"
+                f"🔴 <b>{alias}</b> нет связи\n"
                 f"⏰ {now.strftime('%H:%M:%S')}"
             )
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
