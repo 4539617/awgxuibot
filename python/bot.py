@@ -1013,7 +1013,7 @@ async def on_awg_show_qr(callback_query: types.CallbackQuery):
                 f"🖥 <b>Сервер:</b> {srv.label}\n"
                 f"👤 <b>Имя:</b> <code>{peer_name}</code>\n"
                 f"📅 <b>Срок:</b> {key_type_line}\n\n"
-                f"⬇️ Импортируйте файл в приложение поддерживающее <b>AWG</b>"
+                f"ℹ️ Поделитесь этим файлом с приложением или добавьте его в приложение поддерживающее <b>AWG</b> ключ"
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
