@@ -98,8 +98,9 @@ class RemoteMonitor:
         self.consecutive_count:  Dict[str, Dict[str, int]]                = {}
 
         # Счётчик недоступности и флаг "панель была недоступна"
-        self.unavail_count:    Dict[str, int]  = {}   # сколько раз подряд stats is None
-        self.unavail_alerted:  Dict[str, bool] = {}   # уведомление о недоступности уже отправлено
+        self.unavail_count:    Dict[str, int]              = {}   # сколько раз подряд stats is None
+        self.unavail_alerted:  Dict[str, bool]             = {}   # уведомление о недоступности уже отправлено
+        self.unavail_since:    Dict[str, Optional[datetime]] = {}  # момент отправки алерта о падении
 
         # Кеш последних значений для UI: {panel_id: {'cpu', 'ram', 'disk', 'updated_at'}}
         self.last_stats: Dict[str, dict] = {}
@@ -157,6 +158,7 @@ class RemoteMonitor:
             self.consecutive_count[panel_id]  = {'cpu': 0, 'ram': 0, 'disk': 0}
             self.unavail_count[panel_id]      = 0
             self.unavail_alerted[panel_id]    = False
+            self.unavail_since[panel_id]      = None
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -246,30 +248,35 @@ class RemoteMonitor:
             logger.debug(f"RemoteMonitor: {panel_id} недоступна ({count}/{self.threshold_check_count})")
             if count >= self.threshold_check_count and not self.unavail_alerted[panel_id]:
                 self.unavail_alerted[panel_id] = True
+                self.unavail_since[panel_id] = datetime.now()
                 await self._send_availability_alert(panel_id, alias, available=False)
         else:
             if self.unavail_alerted[panel_id]:
                 # Панель восстановилась — шлём уведомление о восстановлении
                 self.unavail_alerted[panel_id] = False
                 await self._send_availability_alert(panel_id, alias, available=True)
+                self.unavail_since[panel_id] = None
             self.unavail_count[panel_id] = 0
 
     async def _send_availability_alert(self, panel_id: str, alias: str, available: bool):
         """Отправляет уведомление о доступности панели."""
-        now = datetime.now()
         if available:
-            text = (
-                f"✅ <b>Панель восстановлена</b>\n\n"
-                f"🖥️ <b>{panel_id} · {alias}</b>\n\n"
-                f"⏰ {now.strftime('%H:%M:%S')}"
-            )
+            since = self.unavail_since.get(panel_id)
+            if since:
+                delta = int((datetime.now() - since).total_seconds())
+                hours, rem = divmod(delta, 3600)
+                minutes = rem // 60
+                if hours:
+                    duration = f"{hours} ч {minutes} мин"
+                elif minutes:
+                    duration = f"{minutes} мин"
+                else:
+                    duration = f"{delta} сек"
+                text = f"🟢 <b>{alias}</b> связь восстановлена спустя {duration}"
+            else:
+                text = f"🟢 <b>{alias}</b> связь восстановлена"
         else:
-            text = (
-                f"🔴 <b>ПАНЕЛЬ НЕДОСТУПНА</b>\n\n"
-                f"🖥️ <b>{panel_id} · {alias}</b>\n\n"
-                f"Не отвечает {self.threshold_check_count} раза подряд\n"
-                f"⏰ {now.strftime('%H:%M:%S')}"
-            )
+            text = f"🔴 <b>{alias}</b> нет связи"
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="🔔 Уведомления", callback_data=f"notif_panel_{panel_id}")
         ]])

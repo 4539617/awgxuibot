@@ -57,6 +57,19 @@ const CHART_COLORS = {
   gradient: { light: ['rgba(0,0,0,1.0)', 'rgba(0,0,0,1.0)'], dark: ['rgba(128,128,128,0)', 'rgba(128,128,128,0)'] },
 };
 
+// Global click-outside directive for custom dropdowns.
+Vue.directive('click-outside', {
+  bind(el, binding) {
+    el._clickOutsideHandler = (e) => {
+      if (!el.contains(e.target)) binding.value(e);
+    };
+    document.addEventListener('click', el._clickOutsideHandler, true);
+  },
+  unbind(el) {
+    document.removeEventListener('click', el._clickOutsideHandler, true);
+  },
+});
+
 new Vue({
   el: '#app',
   components: {
@@ -154,7 +167,7 @@ new Vue({
       { id: 'dashboard',         label: 'Dashboard' },
       { id: 'settings',          label: 'Settings' },
       { id: 'keenetic',          label: 'Keenetic' },
-      { id: '_header_service',   label: 'Service', type: 'header' },
+      { id: '_header_service',   label: 'Services', type: 'header' },
       { id: 'remotes',           label: 'Remotes',         group: 'service' },
       { id: 'gateways',          label: 'Gateways',        group: 'service' },
       { id: 'routing',           label: 'Routing',         group: 'service' },
@@ -448,6 +461,7 @@ new Vue({
     remotes: [],
     activeRemoteId: null,   // null = local server; string = remote id
     localServerName: '',    // name of the local server, set once on login and never overwritten by remote settings
+    localPublicIP: '',      // public IP of the local server, set once and never overwritten by remote settings
     showRemoteAdd: false,
     remoteAddForm: { name: '', url: '', mode: 'login', username: '', password: '', totpCode: '', token: '', skipTlsVerify: false },
     remoteAddError: '',
@@ -455,6 +469,8 @@ new Vue({
     remoteAddNeedsTOTP: false,
     remoteTesting: {},   // { [id]: true } while test is in progress
     remoteTestResult: {}, // { [id]: 'ok' | 'error' }
+    showServerDropdown: false,   // controls the custom server-switcher dropdown
+    serverPingStatus: {},        // { [id]: 'pending' | 'ok' | 'error' } for sidebar dropdown
 
     // ── Speed test ────────────────────────────────────────────────────────────
     showSpeedtest: false,
@@ -2488,6 +2504,33 @@ new Vue({
       }
     },
 
+    // Open the custom server-switcher dropdown and kick off connectivity checks.
+    openServerDropdown() {
+      this.showServerDropdown = true;
+      // Ping all remotes in parallel via the local server's /remotes/:id/test endpoint.
+      // Always use callLocal so the request goes to the local server even when a remote is active.
+      for (const remote of this.remotes) {
+        this.$set(this.serverPingStatus, remote.id, 'pending');
+        this.api.callLocal({ method: 'post', path: `/remotes/${remote.id}/test` })
+          .then(() => { this.$set(this.serverPingStatus, remote.id, 'ok'); })
+          .catch(() => { this.$set(this.serverPingStatus, remote.id, 'error'); });
+      }
+    },
+
+    closeServerDropdown() {
+      this.showServerDropdown = false;
+    },
+
+    selectServer(remoteId) {
+      this.showServerDropdown = false;
+      if (remoteId === '__local__') {
+        this.switchToLocal();
+      } else {
+        const remote = this.remotes.find(r => r.id === remoteId);
+        if (remote) this.switchToRemote(remote);
+      }
+    },
+
     // ── Speed test ────────────────────────────────────────────────────────────
 
     openSpeedtest() {
@@ -2539,7 +2582,7 @@ new Vue({
 
     _speedtestPublicHost(fromId) {
       if (fromId === '__local__') {
-        return this.globalSettings.resolvedPublicIP || this.globalSettings.publicIP || '';
+        return this.localPublicIP || this.globalSettings.resolvedPublicIP || this.globalSettings.publicIP || '';
       }
       const remote = this.remotes.find(r => r.id === fromId);
       if (!remote) return '';
@@ -6094,9 +6137,10 @@ new Vue({
         }
         // Apply saved gradient colours to CSS variables.
         this.applyGradientColors(this.globalSettings.splashColor1, this.globalSettings.splashColor2);
-        // Capture local server name once — never overwrite with remote settings.
+        // Capture local server name and public IP once — never overwrite with remote settings.
         if (!this.activeRemoteId) {
           this.localServerName = this.globalSettings.routerName || this.globalSettings.hostname || '';
+          this.localPublicIP   = this.globalSettings.resolvedPublicIP || this.globalSettings.publicIP || '';
         }
         const { templates } = await this.api.getTemplates();
         this.templates = templates;
