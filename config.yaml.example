@@ -1,57 +1,168 @@
 common:
-  xui_bot_token: ""
-  awg_bot_token: ""
-  admin_ids: []
-  server_label: ""
+  xui_bot_token: 1234567890:AABBccDDeeFFggHHiiJJkkLLmmNNooPPqqRR
+  awg_bot_token: 9876543210:AAZZyyXXwwVVuuTTssRRqqPPoOnnMmLlKkJj
+  admin_ids:
+  - 1234567890
   server_port: 443
   api_timeout: 30
-  xhttp_mode: "auto"
-  tls_fingerprint: "edge"
-  tls_alpn: "http/1.1"
+  xhttp_mode: auto
+  tls_fingerprint: edge
+  tls_alpn: http/1.1
   max_traffic_gb: 1000
   max_days: 3650
   min_days: 1
   default_traffic_gb: 100
   default_days: 30
-  db_path: "/app/data/awgxuibot.db"
+  db_path: /app/data/awgxuibot.db
   db_backup_enabled: true
   db_backup_interval: 24
-  log_level: "INFO"
+  log_level: INFO
   log_file_enabled: true
-  log_file_path: "/app/logs/bot.log"
+  log_file_path: /app/logs/bot.log
   log_max_size_mb: 10
   log_backup_count: 5
-  allow_user_dns_queries: false
+  allow_user_dns_queries: true
   panel_monitoring_enabled: true
   panel_check_interval: 30
   panel_failure_threshold: 3
   panel_check_timeout: 5
+  server_label: PANEL0
 
-default_panel: panel0
+default_panel: panel7
 
 panels:
-  panel0:
-    alias: "Локальная"
-    location_label: ""
+  panel1:
+    alias: WEB
     enabled: true
-    xui_version: ""
-    xui_url: ""
-    xui_username: ""
-    xui_password: ""
-    xui_api_token: ""
-    inbound_id: 1
-    xui_db_path: "/etc/x-ui/x-ui.db"
-    server_address: ""
-    server_ip: ""
-    transport: "xhttp"
-    security: "reality"
-    tls_sni: ""
-    tls_fingerprint: "edge"
-    reality_sni: "www.nvidia.com"
-    reality_fingerprint: "edge"
-    reality_public_key: ""
-    reality_private_key: ""
-    reality_short_id: ""
+    location_label: Финляндия
+    xui_version: 3.8.0
+    xui_url: https://vpn.example.com:48531/AbCdEfGhIjKlMnOp
+    xui_username: exampleUser01
+    xui_password: ExAmPlEpAsS01
+    xui_api_token: aBcDeFgHiJkLmNoPqRsTuVwXyZ1234567890abcdefghijklmn
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '5'
+    server_address: vpn.example.com
+    server_ip: 1.2.3.4
+    transport: tcp
+    security: tls
+    tls_sni: vpn.example.com
+    tls_fingerprint: edge
+    reality_sni: www.nvidia.com
+    reality_fingerprint: edge
+    reality_public_key: ''
+    reality_private_key: ''
+    reality_short_id: ''
+  panel3:
+    alias: PANEL3ESP
+    enabled: true
+    location_label: Испания
+    xui_version: 3.11.0
+    xui_url: https://5.6.7.8:36208/QwErTyUiOpAsDfGhJk
+    xui_username: exampleUser02
+    xui_password: ExAmPlEpAsS02
+    xui_api_token: ZxCvBnMqWeRtYuIoPaSlDkFjHgAbCdEf1234567890uvwxyz
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 5.6.7.8
+    server_ip: 5.6.7.8
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: edge
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxX
+    reality_private_key: ''
+    reality_short_id: ab12cd34ef56gh78
+  panel5:
+    alias: SWISS
+    enabled: true
+    location_label: Финляндия
+    xui_version: 3.11.0
+    xui_url: https://9.10.11.12:32236/LkJhGfDsAzXcVbNmQw
+    xui_username: exampleUser03
+    xui_password: ExAmPlEpAsS03
+    xui_api_token: MnBvCxZaQwErTyUiOpLkJhGfDsAbCdEf1234567890stuvwx
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 9.10.11.12
+    server_ip: 9.10.11.12
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: edge
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: bBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyY
+    reality_private_key: ''
+    reality_short_id: 11aa22bb33cc44dd
+  panel0:
+    alias: PANEL0
+    enabled: true
+    location_label: Германия
+    xui_version: 3.11.0
+    xui_url: https://13.14.15.16:50325/RtYuIoPaSlDkFjHgZx
+    xui_username: exampleUser04
+    xui_password: ExAmPlEpAsS04
+    xui_api_token: PoIuYtReSdFgHjKlZxCvBnMqWeAbCdEf1234567890opqrst
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 13.14.15.16
+    server_ip: 13.14.15.16
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: chrome
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: cCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ
+    reality_private_key: dDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaA
+    reality_short_id: 55ee66ff77aa88bb
+  panel6:
+    alias: PANEL6CAN
+    enabled: true
+    location_label: Канада
+    xui_version: 3.11.0
+    xui_url: https://17.18.19.20:11687/WsXdCfVgBhNjMkLpOi
+    xui_username: exampleUser05
+    xui_password: ExAmPlEpAsS05
+    xui_api_token: KjHgFdSaQwErTyUiOpZxCvBnMqAbCdEf1234567890klmnop
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 17.18.19.20
+    server_ip: 17.18.19.20
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: edge
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: eEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaAbB
+    reality_private_key: ''
+    reality_short_id: 99cc00dd11ee22ff
+  panel7:
+    alias: PANEL7NDR
+    enabled: true
+    location_label: Нидерланды
+    xui_version: 3.11.0
+    xui_url: https://21.22.23.24:50833/NmBvCxZaPoIuYtReSd
+    xui_username: exampleUser06
+    xui_password: ExAmPlEpAsS06
+    xui_api_token: LkJhGfDsZxCvBnMqWeRtYuIoPaAbCdEf1234567890ghijkl
+    xui_db_path: /etc/x-ui/x-ui.db
+    inbound_id: '1'
+    server_address: 21.22.23.24
+    server_ip: 21.22.23.24
+    transport: tcp
+    security: reality
+    tls_sni: ''
+    tls_fingerprint: edge
+    reality_sni: www.nvidia.com
+    reality_fingerprint: firefox
+    reality_public_key: fFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaAbBcC
+    reality_private_key: ''
+    reality_short_id: 33ff44aa55bb66cc
 
 # ── Cascade Web UI ────────────────────────────────────────────────────────────
 # Если заполнена хотя бы одна запись — бот использует Cascade API вместо
@@ -122,4 +233,29 @@ panels:
 #
 # Все три варианта можно комбинировать в одном config.yaml.
 #
-cascades: {}
+cascades:
+  cascade0:
+    api_key: ws_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
+    enabled: true
+    label: PANEL0 (Германия)
+    url: http://13.14.15.16:51821
+  cascade1:
+    api_key: ws_2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c
+    enabled: true
+    label: WEB (Финляндия)
+    url: http://1.2.3.4:51821
+  cascade3:
+    api_key: ws_3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d
+    enabled: true
+    label: PANEL3ESP (Испания)
+    url: http://5.6.7.8:51821
+  cascade4:
+    api_key: ws_4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e
+    enabled: true
+    label: PANEL6CAN (Канада)
+    url: http://17.18.19.20:51821
+  cascade5:
+    api_key: ws_5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f
+    enabled: true
+    label: PANEL7NDR (Нидерланды)
+    url: http://21.22.23.24:51821
