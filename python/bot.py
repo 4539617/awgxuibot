@@ -1013,7 +1013,7 @@ async def on_awg_show_qr(callback_query: types.CallbackQuery):
                 f"🖥 <b>Сервер:</b> {srv.label}\n"
                 f"👤 <b>Имя:</b> <code>{peer_name}</code>\n"
                 f"📅 <b>Срок:</b> {key_type_line}\n\n"
-                f"⬇️ Импортируйте файл в приложение поддерживающее <b>AWG</b>"
+                f"ℹ️ Поделитесь этим файлом с приложением или добавьте его в приложение поддерживающее <b>AWG</b> ключ"
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -1292,7 +1292,7 @@ async def cmd_start(message: Message, state: FSMContext):
                     InlineKeyboardButton(text="📡 Статус", callback_data="status_servers"),
                 ],
                 [
-                    InlineKeyboardButton(text="🗝 Мои ключи", callback_data="cmd_myclients")
+                    InlineKeyboardButton(text="📋 Мои ключи", callback_data="cmd_myclients")
                 ]
             ])
             await message.answer(
@@ -1318,7 +1318,7 @@ async def cmd_start(message: Message, state: FSMContext):
                     InlineKeyboardButton(text="📡 Статус", callback_data="status_servers"),
                 ],
                 [
-                    InlineKeyboardButton(text="🗝 Мои ключи", callback_data="cmd_myclients"),
+                    InlineKeyboardButton(text="📋 Мои ключи", callback_data="cmd_myclients"),
                     InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download"),
                 ],
                 [
@@ -1338,7 +1338,7 @@ async def cmd_start(message: Message, state: FSMContext):
                     InlineKeyboardButton(text="📡 Статус", callback_data="status_servers"),
                 ],
                 [
-                    InlineKeyboardButton(text="🗝 Мои ключи", callback_data="cmd_myclients"),
+                    InlineKeyboardButton(text="📋 Мои ключи", callback_data="cmd_myclients"),
                     InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download"),
                 ]
             ])
@@ -5438,7 +5438,7 @@ async def _show_main_menu(callback_query: types.CallbackQuery, state: FSMContext
                 InlineKeyboardButton(text="📡 Статус", callback_data="status_servers"),
             ],
             [
-                InlineKeyboardButton(text="🗝 Мои ключи", callback_data="cmd_myclients"),
+                InlineKeyboardButton(text="📋 Мои ключи", callback_data="cmd_myclients"),
                 InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download"),
             ],
             [
@@ -5460,7 +5460,7 @@ async def _show_main_menu(callback_query: types.CallbackQuery, state: FSMContext
                 InlineKeyboardButton(text="📡 Статус", callback_data="status_servers"),
             ],
             [
-                InlineKeyboardButton(text="🗝 Мои ключи", callback_data="cmd_myclients"),
+                InlineKeyboardButton(text="📋 Мои ключи", callback_data="cmd_myclients"),
                 InlineKeyboardButton(text="📱 Скачать приложение", callback_data="app_download"),
             ]
         ])
