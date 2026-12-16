@@ -3097,6 +3097,17 @@ sync_repository() {
         echo -e "${YELLOW}⚠️  Текущая директория не является git репозиторием${NC}"
         return 0
     fi
+
+    # Проверка доступности github.com (DNS + TCP:443)
+    if ! curl -fsS --connect-timeout 5 --max-time 8 https://github.com > /dev/null 2>&1; then
+        echo -e "${YELLOW}⚠️  GitHub недоступен (DNS или сеть).${NC}"
+        echo -e "${YELLOW}   Возможные причины:${NC}"
+        echo -e "${YELLOW}   • Неверный DNS сервера — проверьте /etc/resolv.conf${NC}"
+        echo -e "${YELLOW}   • GitHub заблокирован провайдером${NC}"
+        echo -e "${YELLOW}   • Файрвол блокирует исходящий TCP:443${NC}"
+        echo -e "${YELLOW}   Для смены DNS: echo 'nameserver 1.1.1.1' > /etc/resolv.conf${NC}"
+        return 1
+    fi
     
     # Сохранение локальных изменений (если есть)
     if ! git diff-index --quiet HEAD -- 2>/dev/null; then
