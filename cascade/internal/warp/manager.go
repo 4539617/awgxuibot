@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	warpConfPath = "/etc/wireguard/warp0.conf"
-	warpFwMarkHex = "0xCAFE" // fwmark value used to steer traffic into warp table
+	warpConfPath     = "/etc/amnezia/amneziawg/warp0.conf" // awg-quick reads from here
+	warpFwMarkHex    = "0xCAFE" // fwmark value used to steer traffic into warp table
 	warpRoutingTable = "51820"
 )
 
@@ -83,15 +83,14 @@ func Enable() (*Status, error) {
 	}
 
 	// Bring up — if already up, cycle down first.
+	// Use awg-quick (AmneziaWG) which reads from /etc/amnezia/amneziawg/.
+	// PostUp in the conf handles ip rule/route — no manual addRoutingRules() needed.
 	if ifaceUp(warpIfaceName) {
-		util.ExecSilent("wg-quick down warp0 2>/dev/null || true") //nolint:errcheck
+		util.ExecSilent("awg-quick down warp0 2>/dev/null || true") //nolint:errcheck
 	}
-	if _, err := util.ExecDefault("wg-quick up warp0"); err != nil {
-		return nil, fmt.Errorf("warp enable: wg-quick up: %w", err)
+	if _, err := util.ExecDefault("awg-quick up warp0"); err != nil {
+		return nil, fmt.Errorf("warp enable: awg-quick up: %w", err)
 	}
-
-	// Add ip rule: packets with fwmark → warp table.
-	addRoutingRules()
 
 	log.Printf("warp: enabled — traffic marked %s will exit via Cloudflare", warpFwMarkHex)
 	s := GetStatus()
@@ -104,8 +103,8 @@ func Disable() (*Status, error) {
 	removeRoutingRules()
 
 	if ifaceUp(warpIfaceName) {
-		if _, err := util.ExecDefault("wg-quick down warp0"); err != nil {
-			return nil, fmt.Errorf("warp disable: wg-quick down: %w", err)
+		if _, err := util.ExecDefault("awg-quick down warp0"); err != nil {
+			return nil, fmt.Errorf("warp disable: awg-quick down: %w", err)
 		}
 	}
 
@@ -134,14 +133,18 @@ func buildConf(c *Credentials) string {
 		addr = "172.16.0.2/32"
 	}
 
+	// Table = off — we manage routing ourselves via PostUp/PostDown ip rules.
+	// awg-quick executes PostUp after bringing the interface up.
 	sb.WriteString("[Interface]\n")
 	sb.WriteString(fmt.Sprintf("PrivateKey = %s\n", c.PrivateKey))
 	sb.WriteString(fmt.Sprintf("Address = %s\n", addr))
 	sb.WriteString("DNS = 1.1.1.1\n")
-	sb.WriteString("Table = off\n") // We manage routing ourselves via ip rule
-	sb.WriteString(fmt.Sprintf("PostUp = ip route add default dev warp0 table %s; ip rule add fwmark %s table %s priority 100\n",
+	sb.WriteString("Table = off\n")
+	sb.WriteString(fmt.Sprintf(
+		"PostUp = ip route replace default dev warp0 table %s; ip rule add fwmark %s table %s priority 100 2>/dev/null || true\n",
 		warpRoutingTable, warpFwMarkHex, warpRoutingTable))
-	sb.WriteString(fmt.Sprintf("PostDown = ip route del default dev warp0 table %s 2>/dev/null || true; ip rule del fwmark %s table %s 2>/dev/null || true\n",
+	sb.WriteString(fmt.Sprintf(
+		"PostDown = ip route del default dev warp0 table %s 2>/dev/null || true; ip rule del fwmark %s table %s 2>/dev/null || true\n",
 		warpRoutingTable, warpFwMarkHex, warpRoutingTable))
 	sb.WriteString("\n")
 

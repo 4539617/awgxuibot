@@ -186,13 +186,20 @@ func parseServerConfig(cfg map[string]any) (serverPub, endpoint, ip4, ip6 string
 		if peer, ok := peers[0].(map[string]any); ok {
 			serverPub, _ = peer["public_key"].(string)
 			if ep, ok := peer["endpoint"].(map[string]any); ok {
-				// Prefer v4 (already includes port), fall back to host.
+				// Prefer v4, fall back to host, then v6.
 				if v4, ok := ep["v4"].(string); ok && v4 != "" {
 					endpoint = v4
 				} else if host, ok := ep["host"].(string); ok && host != "" {
 					endpoint = host
 				} else if v6, ok := ep["v6"].(string); ok {
 					endpoint = v6
+				}
+				// CF API v5641 returns IP without port in v4 field.
+				// Ensure port 2408 (standard WARP port) is present.
+				if endpoint != "" && !strings.Contains(endpoint, ":") {
+					endpoint = endpoint + ":2408"
+				} else if strings.HasSuffix(endpoint, ":0") {
+					endpoint = strings.TrimSuffix(endpoint, ":0") + ":2408"
 				}
 			}
 		}
