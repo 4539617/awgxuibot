@@ -43,17 +43,6 @@ services:
       # state). Harmless in userspace mode or if the module isn't installed —
       # modinfo just reports "" and the check is skipped either way.
       - /lib/modules:/lib/modules:ro
-      # ── Cloudflare WARP (optional) ────────────────────────────────────────
-      # Mount warp-cli binary and warp-svc data dir from the host so the
-      # container can manage WARP without installing it inside the image.
-      # Safe to leave even when WARP is not installed — Docker silently
-      # ignores bind-mounts whose source path does not exist on the host.
-      - /usr/bin/warp-cli:/usr/bin/warp-cli:ro
-      - /var/lib/cloudflare-warp:/var/lib/cloudflare-warp
-      # warp-svc communicates over D-Bus (system bus socket).
-      # Mount the host D-Bus socket so warp-cli inside the container can
-      # reach the daemon running on the host.
-      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
 
     # --network host: container shares host network namespace.
     # Required for WireGuard/AWG tunnel interfaces and iptables management.

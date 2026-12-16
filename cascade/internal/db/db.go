@@ -874,6 +874,20 @@ ALTER TABLE interfaces ADD COLUMN disable_cookies TEXT;
 ALTER TABLE peers ADD COLUMN persistent_keepalive_v3 TEXT;
 `,
 	},
+	{
+		version: 45,
+		sql: `
+-- Cloudflare WARP configuration storage (key/value).
+-- Stores WireGuard credentials obtained from the WARP registration API.
+-- key='credentials' → JSON blob with device_id, token, private/public keys,
+-- server public key, endpoint and assigned client IPs.
+CREATE TABLE IF NOT EXISTS warp_config (
+	   key        TEXT PRIMARY KEY,
+	   value      TEXT NOT NULL DEFAULT '',
+	   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`,
+	},
 }
 
 func runMigrations(db *sql.DB) error {

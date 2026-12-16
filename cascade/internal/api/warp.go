@@ -2,10 +2,11 @@
 //
 // Routes (all require auth):
 //
-//	GET  /api/warp         ← current WARP status
-//	POST /api/warp/connect    ← enable WARP tunnel
-//	POST /api/warp/disconnect ← disable WARP tunnel
-//	POST /api/warp/register   ← register device with Cloudflare (one-time setup)
+//	GET  /api/warp          ← current status (configured, running, endpoint, clientIP)
+//	POST /api/warp/setup    ← register with Cloudflare WARP API, store WG credentials
+//	POST /api/warp/enable   ← bring warp0 interface up, install ip rules
+//	POST /api/warp/disable  ← bring warp0 interface down, remove ip rules
+//	POST /api/warp/remove   ← disable + delete stored credentials
 package api
 
 import (
@@ -17,46 +18,60 @@ import (
 // RegisterWarp registers all /api/warp/* routes under the given auth-protected router.
 func RegisterWarp(api fiber.Router) {
 	g := api.Group("/warp")
-	g.Get("", warpStatus)
-	g.Post("/connect", warpConnect)
-	g.Post("/disconnect", warpDisconnect)
-	g.Post("/register", warpRegister)
+	g.Get("",            warpStatus)
+	g.Post("/setup",     warpSetup)
+	g.Post("/enable",    warpEnable)
+	g.Post("/disable",   warpDisable)
+	g.Post("/remove",    warpRemove)
 }
 
 // GET /api/warp
-// Returns current WARP installation and connection status.
-// Response: { installed, daemon, registered, connected, statusText }
+// Returns current WARP state.
+// Response: { configured, running, endpoint, clientIP, publicKey }
 func warpStatus(c *fiber.Ctx) error {
-	return c.JSON(warp.Get())
+	return c.JSON(warp.GetStatus())
 }
 
-// POST /api/warp/connect
-// Enables the WARP tunnel (warp-cli connect).
-// Returns the updated status after the command.
-func warpConnect(c *fiber.Ctx) error {
-	if err := warp.Connect(); err != nil {
+// POST /api/warp/setup
+// Calls the Cloudflare WARP registration API, generates a WireGuard key pair,
+// stores credentials in the database. Does NOT start the interface.
+// Response: updated status.
+func warpSetup(c *fiber.Ctx) error {
+	s, err := warp.Setup()
+	if err != nil {
 		return fiber.NewError(fiber.StatusBadGateway, err.Error())
 	}
-	return c.JSON(warp.Get())
+	return c.JSON(s)
 }
 
-// POST /api/warp/disconnect
-// Disables the WARP tunnel (warp-cli disconnect).
-// Returns the updated status after the command.
-func warpDisconnect(c *fiber.Ctx) error {
-	if err := warp.Disconnect(); err != nil {
-		return fiber.NewError(fiber.StatusBadGateway, err.Error())
+// POST /api/warp/enable
+// Writes wg-quick config and brings warp0 up with selective ip rule/route.
+// Response: updated status.
+func warpEnable(c *fiber.Ctx) error {
+	s, err := warp.Enable()
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
 	}
-	return c.JSON(warp.Get())
+	return c.JSON(s)
 }
 
-// POST /api/warp/register
-// Registers this device with Cloudflare (warp-cli --accept-tos registration new).
-// Only required once after cloudflare-warp package installation.
-// Returns the updated status after registration.
-func warpRegister(c *fiber.Ctx) error {
-	if err := warp.Register(); err != nil {
-		return fiber.NewError(fiber.StatusBadGateway, err.Error())
+// POST /api/warp/disable
+// Brings warp0 down and removes ip rules.
+// Response: updated status.
+func warpDisable(c *fiber.Ctx) error {
+	s, err := warp.Disable()
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
 	}
-	return c.JSON(warp.Get())
+	return c.JSON(s)
+}
+
+// POST /api/warp/remove
+// Disables WARP and deletes stored credentials.
+// A subsequent /setup call will register a fresh device.
+func warpRemove(c *fiber.Ctx) error {
+	if err := warp.Remove(); err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
+	}
+	return c.JSON(warp.GetStatus())
 }

@@ -7946,40 +7946,53 @@ new Vue({
       }
     },
 
-    async warpDoConnect() {
+    async warpDoSetup() {
       if (this.warpActing) return;
       this.warpActing = true;
       try {
-        this.warp = await this.api.warpConnect();
-        this.showToast('WARP connected', 'success');
+        this.warp = await this.api.warpSetup();
+        this.showToast('WARP registered with Cloudflare', 'success');
       } catch (e) {
-        this.showToast(e.message || 'Connect failed', 'error');
+        this.showToast(e.message || 'Setup failed', 'error');
       } finally {
         this.warpActing = false;
       }
     },
 
-    async warpDoDisconnect() {
+    async warpDoEnable() {
       if (this.warpActing) return;
       this.warpActing = true;
       try {
-        this.warp = await this.api.warpDisconnect();
-        this.showToast('WARP disconnected', 'success');
+        this.warp = await this.api.warpEnable();
+        this.showToast('WARP tunnel enabled', 'success');
       } catch (e) {
-        this.showToast(e.message || 'Disconnect failed', 'error');
+        this.showToast(e.message || 'Enable failed', 'error');
       } finally {
         this.warpActing = false;
       }
     },
 
-    async warpDoRegister() {
+    async warpDoDisable() {
       if (this.warpActing) return;
       this.warpActing = true;
       try {
-        this.warp = await this.api.warpRegister();
-        this.showToast('Device registered with Cloudflare', 'success');
+        this.warp = await this.api.warpDisable();
+        this.showToast('WARP tunnel disabled', 'success');
       } catch (e) {
-        this.showToast(e.message || 'Registration failed', 'error');
+        this.showToast(e.message || 'Disable failed', 'error');
+      } finally {
+        this.warpActing = false;
+      }
+    },
+
+    async warpDoRemove() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpRemove();
+        this.showToast('WARP configuration removed', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Remove failed', 'error');
       } finally {
         this.warpActing = false;
       }

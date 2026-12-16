@@ -1311,16 +1311,20 @@ class API {
     return this.callLocal({ method: 'get', path: '/warp' });
   }
 
-  async warpConnect() {
-    return this.callLocal({ method: 'post', path: '/warp/connect' });
+  async warpSetup() {
+    return this.callLocal({ method: 'post', path: '/warp/setup' });
   }
 
-  async warpDisconnect() {
-    return this.callLocal({ method: 'post', path: '/warp/disconnect' });
+  async warpEnable() {
+    return this.callLocal({ method: 'post', path: '/warp/enable' });
   }
 
-  async warpRegister() {
-    return this.callLocal({ method: 'post', path: '/warp/register' });
+  async warpDisable() {
+    return this.callLocal({ method: 'post', path: '/warp/disable' });
+  }
+
+  async warpRemove() {
+    return this.callLocal({ method: 'post', path: '/warp/remove' });
   }
 
   // ── Metrics ────────────────────────────────────────────────────────────────
