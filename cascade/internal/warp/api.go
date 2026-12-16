@@ -2,20 +2,20 @@
 //
 // Instead of running warp-cli (which requires a system daemon and breaks SSH),
 // we call the Cloudflare WARP REST API directly — the same approach used by
-// wgcf and 3x-ui — to obtain WireGuard credentials, then manage a plain
-// WireGuard interface (warp0) with ip rule/route for selective routing.
+// wgcf (v2) — to obtain WireGuard credentials, then manage a plain WireGuard
+// interface (warp0) with ip rule/route for selective routing.
 //
-// API flow (matches wgcf / 3x-ui implementation):
+// API flow (matches wgcf v2 / API version 5641):
 //
-//  1. POST /v0a2158/reg          → register a new device, get device id + token
-//  2. POST /v0a2158/reg/:id/keys → upload our WG public key, get WARP endpoint + server pubkey
-//  3. Store credentials in SQLite (migration v45)
-//  4. Create wg interface "warp0" with wg-quick
-//  5. Add ip rule: fwmark 0x1e → table 51820 → default via warp0
+//  1. POST /v0a5641/reg  — sends public key + metadata in one shot,
+//                          returns device id, token AND full WG config
+//                          (peers[].public_key, peers[].endpoint, interface.addresses)
+//  2. Store credentials in SQLite (migration v45)
+//  3. Create wg interface "warp0" with wg-quick
+//  4. Add ip rule: fwmark 0xCAFE → table 51820 → default via warp0
 //
 // References:
-//   https://github.com/ViRb3/wgcf
-//   https://github.com/MHSanaei/3x-ui (xray/app/proxyman/warp.go)
+//   https://github.com/ViRb3/wgcf (v2 branch, openapi/model_*.go)
 package warp
 
 import (
@@ -26,16 +26,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/curve25519"
 )
 
 const (
-	warpAPIBase  = "https://api.cloudflareclient.com/v0a2158"
-	warpAPIKey   = "6RVVuyl-HC1BSBjj3Rjr5bLhWVMsTjOG4bGHNF4fBzA=" // public CF client key
-	warpFwMark   = 51820  // iptables fwmark value
-	warpTable    = 51820  // ip rule table number
+	warpAPIBase   = "https://api.cloudflareclient.com"
+	warpAPIVer    = "v0a5641"
+	warpFwMark    = 51820
+	warpTable     = 51820
 	warpIfaceName = "warp0"
 )
 
@@ -52,10 +53,13 @@ type Credentials struct {
 	ClientIP6       string `json:"clientIP6"` // assigned tunnel IPv6
 }
 
-// Register calls the Cloudflare WARP API, registers a new device and
-// returns WireGuard credentials ready to use in a wg-quick config.
+// Register calls the Cloudflare WARP API (v0a5641), registers a new device
+// and returns WireGuard credentials ready to use in a wg-quick config.
+//
+// Since API version 5641 the public key is included in the initial /reg request
+// and the response already contains the full WireGuard config — there is no
+// separate /reg/:id/keys endpoint any more.
 func Register() (*Credentials, error) {
-	// 1. Generate a fresh WireGuard key pair.
 	priv, pub, err := generateKeyPair()
 	if err != nil {
 		return nil, fmt.Errorf("warp: keygen: %w", err)
@@ -63,12 +67,15 @@ func Register() (*Credentials, error) {
 
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	// 2. Register device.
+	// Single registration request — key + metadata in one shot.
 	regBody := map[string]any{
-		"key":    pub,
-		"tos":    time.Now().UTC().Format(time.RFC3339),
-		"type":   "Android",
-		"locale": "en_US",
+		"key":         pub,
+		"key_type":    "curve25519",
+		"tunnel_type": "wireguard",
+		"tos":         time.Now().UTC().Format(time.RFC3339),
+		"model":       "Pixel 9",
+		"os_version":  "16.0.0",
+		"locale":      "en_US",
 	}
 	regResp, err := warpPost(client, "/reg", "", regBody)
 	if err != nil {
@@ -78,27 +85,18 @@ func Register() (*Credentials, error) {
 	deviceID, _ := regResp["id"].(string)
 	token, _ := regResp["token"].(string)
 	if deviceID == "" || token == "" {
-		return nil, fmt.Errorf("warp: register: missing id or token in response")
+		return nil, fmt.Errorf("warp: register: missing id or token in response: %v", regResp)
 	}
 
-	// 3. Upload our public key and get server WireGuard config.
-	keyBody := map[string]any{"key": pub}
-	keyResp, err := warpPost(client, "/reg/"+deviceID+"/keys", token, keyBody)
-	if err != nil {
-		return nil, fmt.Errorf("warp: upload key: %w", err)
-	}
-
-	// Parse server config from response.
-	// Response shape: { config: { peers: [{public_key, endpoint:{host,v4,v6}}], interface: {addresses:{v4,v6}} } }
-	cfg, _ := keyResp["config"].(map[string]any)
+	// Config is returned directly in the registration response.
+	cfg, _ := regResp["config"].(map[string]any)
 	if cfg == nil {
-		// Some API versions return config at top level.
-		cfg = keyResp
+		return nil, fmt.Errorf("warp: register: no config in response: %v", regResp)
 	}
 
 	serverPub, endpoint, ip4, ip6 := parseServerConfig(cfg)
 	if serverPub == "" || endpoint == "" {
-		return nil, fmt.Errorf("warp: upload key: could not parse server config: %v", keyResp)
+		return nil, fmt.Errorf("warp: register: could not parse server config: %v", cfg)
 	}
 
 	return &Credentials{
@@ -142,18 +140,17 @@ func warpPost(client *http.Client, path, token string, body any) (map[string]any
 		return nil, err
 	}
 
-	req, err := http.NewRequest("POST", warpAPIBase+path, bytes.NewReader(b))
+	url := warpAPIBase + "/" + warpAPIVer + path
+	req, err := http.NewRequest("POST", url, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "okhttp/3.12.1")
-	req.Header.Set("CF-Client-Version", "a-6.3-2158")
-	// Use the shared CF API key when no device token available yet.
+	req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+	req.Header.Set("User-Agent", "1.1.1.1/6.38.9-5641 (Android 16.0.0)")
+	req.Header.Set("CF-Client-Version", "a-6.38.9-5641")
+	req.Header.Set("Connection", "Keep-Alive")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
-	} else {
-		req.Header.Set("X-Auth-Key", warpAPIKey)
 	}
 
 	resp, err := client.Do(req)
@@ -175,18 +172,27 @@ func warpPost(client *http.Client, path, token string, body any) (map[string]any
 }
 
 // parseServerConfig extracts server pubkey, endpoint and client IPs from the
-// config object returned by the WARP key-upload endpoint.
+// config object inside the registration response.
+//
+// Response shape (API v5641):
+//
+//	config: {
+//	  peers: [ { public_key: "...", endpoint: { v4: "IP:port", v6: "...", host: "..." } } ]
+//	  interface: { addresses: { v4: "172.16.0.2", v6: "..." } }
+//	}
 func parseServerConfig(cfg map[string]any) (serverPub, endpoint, ip4, ip6 string) {
 	// Peers array.
 	if peers, ok := cfg["peers"].([]any); ok && len(peers) > 0 {
 		if peer, ok := peers[0].(map[string]any); ok {
 			serverPub, _ = peer["public_key"].(string)
 			if ep, ok := peer["endpoint"].(map[string]any); ok {
-				// Prefer IPv4 host.
+				// Prefer v4 (already includes port), fall back to host.
 				if v4, ok := ep["v4"].(string); ok && v4 != "" {
 					endpoint = v4
-				} else if host, ok := ep["host"].(string); ok {
+				} else if host, ok := ep["host"].(string); ok && host != "" {
 					endpoint = host
+				} else if v6, ok := ep["v6"].(string); ok {
+					endpoint = v6
 				}
 			}
 		}
@@ -199,17 +205,8 @@ func parseServerConfig(cfg map[string]any) (serverPub, endpoint, ip4, ip6 string
 		}
 	}
 	// Append /32 if missing.
-	if ip4 != "" && len(ip4) > 0 {
-		found := false
-		for _, c := range ip4 {
-			if c == '/' {
-				found = true
-				break
-			}
-		}
-		if !found {
-			ip4 += "/32"
-		}
+	if ip4 != "" && !strings.Contains(ip4, "/") {
+		ip4 += "/32"
 	}
 	return
 }
