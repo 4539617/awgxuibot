@@ -40,7 +40,9 @@ func Get() Status {
 	_ = cliPath
 
 	// 2. Run warp-cli status (5-second timeout).
-	out, err := runWithTimeout("warp-cli", []string{"status"}, 5*time.Second)
+	// --accept-tos is required to skip the interactive ToS prompt — without it
+	// warp-cli blocks waiting for stdin input, which hangs the HTTP handler.
+	out, err := runWithTimeout("warp-cli", []string{"--accept-tos", "status"}, 5*time.Second)
 	if err != nil {
 		// Daemon not running or registration missing — not connected.
 		return Status{
@@ -74,14 +76,14 @@ func Get() Status {
 // Connect enables the WARP tunnel (warp-cli connect).
 // Returns an error if warp-cli is not installed or the command fails.
 func Connect() error {
-	_, err := runWithTimeout("warp-cli", []string{"connect"}, 15*time.Second)
+	_, err := runWithTimeout("warp-cli", []string{"--accept-tos", "connect"}, 15*time.Second)
 	return err
 }
 
 // Disconnect disables the WARP tunnel (warp-cli disconnect).
 // Returns an error if warp-cli is not installed or the command fails.
 func Disconnect() error {
-	_, err := runWithTimeout("warp-cli", []string{"disconnect"}, 15*time.Second)
+	_, err := runWithTimeout("warp-cli", []string{"--accept-tos", "disconnect"}, 15*time.Second)
 	return err
 }
 
