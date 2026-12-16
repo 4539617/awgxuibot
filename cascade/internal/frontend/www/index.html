@@ -2383,6 +2383,108 @@
         </div>
         </div><!-- /activePage === 'administration' -->
 
+        <!-- ============================================================== -->
+        <!-- WARP Page                                                       -->
+        <!-- ============================================================== -->
+        <div v-if="activePage === 'warp'" key="page-warp" style="max-width:640px;">
+
+          <h2 class="text-lg font-semibold dark:text-neutral-100" style="margin-bottom:20px;">☁️ Cloudflare WARP</h2>
+
+          <!-- Loading spinner -->
+          <div v-if="warpLoading" class="text-sm dark:text-neutral-400" style="padding:40px 0; text-align:center; color:#6b7280;">
+            Loading…
+          </div>
+
+          <!-- Not installed banner -->
+          <div v-else-if="warp && !warp.installed"
+            style="background:#fef3c7; border:1px solid #f59e0b; border-radius:8px; padding:16px 20px; margin-bottom:20px;">
+            <div style="font-weight:600; margin-bottom:8px; color:#92400e;">⚠️ cloudflare-warp is not installed</div>
+            <div style="font-size:0.85rem; color:#78350f; line-height:1.6;">
+              Run the following commands on this server to install:<br>
+              <pre style="background:#1f1f1f; color:#22c55e; padding:12px 14px; border-radius:6px; margin-top:10px; font-size:0.78rem; white-space:pre-wrap; word-break:break-all;">curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | gpg --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | tee /etc/apt/sources.list.d/cloudflare-client.list
+apt-get update &amp;&amp; apt-get install -y cloudflare-warp</pre>
+              Then reload this page and click <strong>Register</strong>.
+            </div>
+          </div>
+
+          <!-- Status card -->
+          <div v-else-if="warp"
+            class="dark:bg-neutral-800"
+            style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
+
+            <!-- Status rows -->
+            <div style="display:grid; grid-template-columns:160px 1fr; gap:10px 0; font-size:0.9rem; margin-bottom:20px;">
+              <span class="dark:text-neutral-400" style="color:#6b7280; font-weight:500;">Daemon (warp-svc)</span>
+              <span>
+                <span v-if="warp.daemon" style="color:#16a34a; font-weight:600;">● Running</span>
+                <span v-else style="color:#dc2626; font-weight:600;">● Stopped</span>
+              </span>
+              <span class="dark:text-neutral-400" style="color:#6b7280; font-weight:500;">Registration</span>
+              <span>
+                <span v-if="warp.registered" style="color:#16a34a; font-weight:600;">✓ Registered</span>
+                <span v-else style="color:#f59e0b; font-weight:600;">Not registered</span>
+              </span>
+              <span class="dark:text-neutral-400" style="color:#6b7280; font-weight:500;">Tunnel</span>
+              <span>
+                <span v-if="warp.connected" style="color:#16a34a; font-weight:600;">✓ Connected</span>
+                <span v-else style="color:#6b7280;">Disconnected</span>
+              </span>
+              <span v-if="warp.statusText" class="dark:text-neutral-400" style="color:#6b7280; font-weight:500;">Status text</span>
+              <span v-if="warp.statusText" class="dark:text-neutral-500" style="font-size:0.8rem; color:#9ca3af; word-break:break-all;">{{ warp.statusText }}</span>
+            </div>
+
+            <!-- Action buttons -->
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+
+              <!-- Register — only when not yet registered -->
+              <button v-if="!warp.registered"
+                @click="warpDoRegister()"
+                :disabled="warpActing"
+                class="text-sm text-white rounded"
+                style="padding:8px 20px; border:none; cursor:pointer; font-weight:500; background:#6366f1;"
+                :style="{ opacity: warpActing ? 0.6 : 1 }">
+                {{ warpActing ? 'Working…' : 'Register with Cloudflare' }}
+              </button>
+
+              <!-- Connect -->
+              <button v-if="warp.registered && !warp.connected"
+                @click="warpDoConnect()"
+                :disabled="warpActing"
+                class="text-sm text-white rounded"
+                style="padding:8px 20px; border:none; cursor:pointer; font-weight:500; background:#16a34a;"
+                :style="{ opacity: warpActing ? 0.6 : 1 }">
+                {{ warpActing ? 'Connecting…' : '▶ Connect' }}
+              </button>
+
+              <!-- Disconnect -->
+              <button v-if="warp.connected"
+                @click="warpDoDisconnect()"
+                :disabled="warpActing"
+                class="text-sm text-white rounded"
+                style="padding:8px 20px; border:none; cursor:pointer; font-weight:500; background:#ef4444;"
+                :style="{ opacity: warpActing ? 0.6 : 1 }">
+                {{ warpActing ? 'Disconnecting…' : '⏹ Disconnect' }}
+              </button>
+
+              <!-- Refresh -->
+              <button @click="loadWarp()" :disabled="warpLoading || warpActing"
+                class="text-sm rounded"
+                style="padding:8px 16px; border:none; cursor:pointer; font-weight:500;"
+                :style="{ background: theme==='dark'?'#404040':'#e5e7eb', color: theme==='dark'?'#d4d4d4':'#374151', opacity: (warpLoading||warpActing)?0.6:1 }">
+                🔄 Refresh
+              </button>
+            </div>
+          </div>
+
+          <!-- How it works note -->
+          <div class="dark:text-neutral-500" style="font-size:0.8rem; color:#9ca3af; line-height:1.6;">
+            When connected, all outgoing traffic from this server is routed through<br>
+            Cloudflare's network — external sites will see a Cloudflare IP, not the server's real IP.
+          </div>
+
+        </div><!-- /activePage === 'warp' -->
+
         <!-- QR Code-->
         <div v-if="qrcode">
           <div class="bg-black bg-opacity-50 fixed top-0 right-0 left-0 bottom-0 flex items-center justify-center z-20">

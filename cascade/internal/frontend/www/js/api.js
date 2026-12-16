@@ -1305,6 +1305,24 @@ class API {
     return this.callLocal({ method: 'delete', path: '/speedtest/results' });
   }
 
+  // ── WARP ───────────────────────────────────────────────────────────────────
+
+  async getWarpStatus() {
+    return this.callLocal({ method: 'get', path: '/warp' });
+  }
+
+  async warpConnect() {
+    return this.callLocal({ method: 'post', path: '/warp/connect' });
+  }
+
+  async warpDisconnect() {
+    return this.callLocal({ method: 'post', path: '/warp/disconnect' });
+  }
+
+  async warpRegister() {
+    return this.callLocal({ method: 'post', path: '/warp/register' });
+  }
+
   // ── Metrics ────────────────────────────────────────────────────────────────
 
   async getMetrics() {

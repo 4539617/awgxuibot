@@ -176,6 +176,7 @@ new Vue({
       { id: 'firewall',          label: 'Rules',           group: 'service' },
       { id: 'diagnostics',       label: 'Diagnostics',     group: 'service' },
       { id: 'administration',    label: 'Administration',  group: 'service' },
+      { id: 'warp',              label: '☁️ WARP',          group: 'service' },
       { id: '_header_wizards',   label: 'Wizards', type: 'header' },
       { id: 'wizard-simple-vpn', label: 'Simple Client VPN' },
       { id: 'wizard-uplink-vpn', label: 'Cascade via WireGuard Uplink' },
@@ -495,6 +496,11 @@ new Vue({
     speedtestResult: null,
     speedtestError: '',
     speedtestHistory: [],
+
+    // ── WARP ─────────────────────────────────────────────────────────────────
+    warp: null,        // Status object from GET /api/warp
+    warpLoading: false,
+    warpActing: false, // true while connect/disconnect/register is in flight
 
     wizardsExpanded: false,
     serviceExpanded: false,
@@ -1383,6 +1389,9 @@ new Vue({
         this.loadDiagnostics();
         this.metricsStartPoller();
         this.pingLoadInterfaces();
+      }
+      if (pageId === 'warp') {
+        this.loadWarp();
       }
       if (pageId === 'interfaces') this.loadTunnelInterfaces();
       if (pageId === 'settings') { this.loadSettings(); this.loadUsers(); this.loadApiTokens(); this.loadPreRestoreBackups(); }
@@ -7922,6 +7931,58 @@ new Vue({
       a.href = this.keeneticBlobUrl;
       a.download = this.keeneticFilename || 'keenetic.bat';
       a.click();
+    },
+
+    // ── WARP ─────────────────────────────────────────────────────────────────
+
+    async loadWarp() {
+      this.warpLoading = true;
+      try {
+        this.warp = await this.api.getWarpStatus();
+      } catch (e) {
+        this.showToast(e.message || 'Failed to load WARP status', 'error');
+      } finally {
+        this.warpLoading = false;
+      }
+    },
+
+    async warpDoConnect() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpConnect();
+        this.showToast('WARP connected', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Connect failed', 'error');
+      } finally {
+        this.warpActing = false;
+      }
+    },
+
+    async warpDoDisconnect() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpDisconnect();
+        this.showToast('WARP disconnected', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Disconnect failed', 'error');
+      } finally {
+        this.warpActing = false;
+      }
+    },
+
+    async warpDoRegister() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpRegister();
+        this.showToast('Device registered with Cloudflare', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Registration failed', 'error');
+      } finally {
+        this.warpActing = false;
+      }
     },
 
   },

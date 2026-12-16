@@ -192,6 +192,7 @@ func main() {
 	api.RegisterDiagnostics(apiGroup)
 	api.RegisterMetrics(apiGroup)
 	api.RegisterKeenetic(apiGroup)
+	api.RegisterWarp(apiGroup)
 
 	// Legacy shims that require auth (old wireguard/client list → empty array).
 	api.RegisterCompatAuth(apiGroup)
