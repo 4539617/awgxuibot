@@ -21,9 +21,21 @@ import (
 
 const (
 	warpConfPath     = "/etc/amnezia/amneziawg/warp0.conf" // awg-quick reads from here
-	warpFwMarkHex    = "0xCAFE" // fwmark value used to steer traffic into warp table
+	warpFwMarkHex    = "0xCAFE"                            // fwmark value used to steer traffic into warp table
 	warpRoutingTable = "51820"
 )
+
+// iptablesBin returns "iptables-legacy" if available, otherwise "iptables".
+// On Ubuntu 24+ the default iptables uses nftables backend which may not see
+// legacy rules set by the kernel/WireGuard; iptables-legacy uses the x_tables
+// kernel module that MARK target requires.
+func iptablesBin() string {
+	out, err := util.ExecSilentFast("which iptables-legacy 2>/dev/null")
+	if err == nil && strings.TrimSpace(out) != "" {
+		return "iptables-legacy"
+	}
+	return "iptables"
+}
 
 // Status is returned by GetStatus and serialised to JSON for the API.
 type Status struct {
@@ -140,10 +152,11 @@ func EnableRouting() (*Status, error) {
 
 	for _, iface := range ifaces {
 		// Idempotent: -C checks existence before -A insert.
+		ipt := iptablesBin()
 		cmd := fmt.Sprintf(
-			"iptables -t mangle -C FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || "+
-				"iptables -t mangle -A FORWARD -i %s -j MARK --set-mark %s",
-			iface, warpFwMarkHex, iface, warpFwMarkHex)
+			"%s -t mangle -C FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || "+
+				"%s -t mangle -A FORWARD -i %s -j MARK --set-mark %s",
+			ipt, iface, warpFwMarkHex, ipt, iface, warpFwMarkHex)
 		if _, err := util.ExecDefault(cmd); err != nil {
 			return nil, fmt.Errorf("warp routing: iptables FORWARD %s: %w", iface, err)
 		}
@@ -167,9 +180,10 @@ func DisableRouting() (*Status, error) {
 	ifaces = dedup(ifaces)
 
 	for _, iface := range ifaces {
+		ipt := iptablesBin()
 		cmd := fmt.Sprintf(
-			"iptables -t mangle -D FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || true",
-			iface, warpFwMarkHex)
+			"%s -t mangle -D FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || true",
+			ipt, iface, warpFwMarkHex)
 		util.ExecSilent(cmd) //nolint:errcheck
 		log.Printf("warp: routing disabled for interface %s", iface)
 	}
@@ -253,7 +267,7 @@ func activeTunnelIfaces() []string {
 // interfaces that already have a MARK rule (so we can remove them even if
 // they are no longer in DB or currently down).
 func markedIfacesFromIptables() []string {
-	out, err := util.ExecSilentFast("iptables -t mangle -S FORWARD 2>/dev/null")
+	out, err := util.ExecSilentFast(iptablesBin() + " -t mangle -S FORWARD 2>/dev/null")
 	if err != nil {
 		return nil
 	}
