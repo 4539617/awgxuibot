@@ -176,12 +176,12 @@ new Vue({
       { id: 'firewall',          label: 'Rules',           group: 'service' },
       { id: 'diagnostics',       label: 'Diagnostics',     group: 'service' },
       { id: 'administration',    label: 'Administration',  group: 'service' },
-      { id: 'warp',              label: '☁️ WARP',          group: 'service' },
+      { id: 'warp',              label: 'WARP',            group: 'service' },
+      { id: 'wizard-block-ru',   label: 'Block RU Zone',   group: 'service' },
       { id: '_header_wizards',   label: 'Wizards', type: 'header' },
       { id: 'wizard-simple-vpn', label: 'Simple Client VPN' },
       { id: 'wizard-uplink-vpn', label: 'Cascade via WireGuard Uplink' },
       { id: 'wizard-cascade-s2s', label: 'Cascade ↔ Cascade S2S' },
-      { id: 'wizard-block-ru',   label: '🚫 Block RU Zone' },
     ],
 
     // ── Dashboard ──────────────────────────────────────────────────────────────
@@ -8288,6 +8288,17 @@ new Vue({
     pageTitle() {
       return this.globalSettings.routerName || this.globalSettings.hostname || 'Cascade';
     },
+
+    // True when WARP tunnel is running (used for sidebar indicator).
+    warpActive() {
+      return !!(this.warp && this.warp.running);
+    },
+
+    // True when Block RU Zone rules are detected and enabled (used for sidebar indicator).
+    blockRuActive() {
+      return !!(this.wizardBlockRu && this.wizardBlockRu.done && this.wizardBlockRu.ruRuleEnabled);
+    },
+
 
     // Logo src: custom base64 data URL if set, otherwise the built-in icon-only SVG.
     appLogoSrc() {

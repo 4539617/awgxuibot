@@ -681,8 +681,8 @@
                   {{ page.label }}
                 </div>
               </div>
-              <!-- Wizard items — hidden unless expanded -->
-              <button v-else-if="page.id && page.id.startsWith('wizard-')"
+              <!-- Wizard items — hidden unless expanded (excludes service-group items like wizard-block-ru) -->
+              <button v-else-if="page.id && page.id.startsWith('wizard-') && page.group !== 'service'"
                 @click="switchPage(page.id)"
                 @mouseenter="hoverPage = page.id"
                 @mouseleave="hoverPage = null"
@@ -697,9 +697,19 @@
                 @mouseenter="hoverPage = page.id"
                 @mouseleave="hoverPage = null"
                 :class="activePage === page.id ? 'bg-gray-200 dark:bg-neutral-600 text-gray-900 dark:text-white font-semibold' : 'text-gray-600 dark:text-neutral-400'"
-                :style="Object.assign({ display: serviceExpanded ? 'block' : 'none', marginBottom: '2px', padding: '6px 12px 6px 20px' }, hoverPage === page.id && activePage !== page.id ? { backgroundColor: 'rgba(0,0,0,0.05)' } : {})"
+                :style="Object.assign({ display: serviceExpanded ? 'flex' : 'none', marginBottom: '2px', padding: '6px 12px 6px 20px', alignItems: 'center', justifyContent: 'space-between' }, hoverPage === page.id && activePage !== page.id ? { backgroundColor: 'rgba(0,0,0,0.05)' } : {})"
                 class="w-full text-left text-xs cursor-pointer rounded transition">
-                {{ page.label }}
+                <span>{{ page.label }}</span>
+                <!-- WARP on/off indicator -->
+                <span v-if="page.id === 'warp'"
+                  :style="{ width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0, background: warpActive ? '#16a34a' : '#9ca3af' }"
+                  :title="warpActive ? 'Tunnel running' : 'Tunnel stopped'">
+                </span>
+                <!-- Block RU on/off indicator -->
+                <span v-if="page.id === 'wizard-block-ru'"
+                  :style="{ width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0, background: blockRuActive ? '#16a34a' : '#9ca3af' }"
+                  :title="blockRuActive ? 'Rules active' : 'Not configured'">
+                </span>
               </button>
               <!-- Regular menu item -->
               <button v-else
