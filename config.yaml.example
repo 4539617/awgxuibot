@@ -50,9 +50,9 @@ panels:
     tls_fingerprint: chrome
     reality_sni: www.nvidia.com
     reality_fingerprint: firefox
-    reality_public_key: cCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ
-    reality_private_key: dDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaA
-    reality_short_id: 55ee66ff77aa88bb
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
   panel1:
     alias: WEB
     enabled: true
@@ -72,9 +72,9 @@ panels:
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: edge
-    reality_public_key: ''
-    reality_private_key: ''
-    reality_short_id: ''
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
   panel3:
     alias: PANEL3ESP
     enabled: true
@@ -94,9 +94,9 @@ panels:
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: firefox
-    reality_public_key: aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxX
-    reality_private_key: ''
-    reality_short_id: ab12cd34ef56gh78
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
   panel5:
     alias: SWISS
     enabled: true
@@ -116,9 +116,9 @@ panels:
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: firefox
-    reality_public_key: bBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyY
-    reality_private_key: ''
-    reality_short_id: 11aa22bb33cc44dd
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
   panel6:
     alias: PANEL6CAN
     enabled: true
@@ -138,9 +138,9 @@ panels:
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: firefox
-    reality_public_key: eEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaAbB
-    reality_private_key: ''
-    reality_short_id: 99cc00dd11ee22ff
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
   panel7:
     alias: PANEL7NDR
     enabled: true
@@ -160,9 +160,9 @@ panels:
     tls_fingerprint: edge
     reality_sni: www.nvidia.com
     reality_fingerprint: firefox
-    reality_public_key: fFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZaAbBcC
-    reality_private_key: ''
-    reality_short_id: 33ff44aa55bb66cc
+    reality_public_key: 
+    reality_private_key: 
+    reality_short_id: 
 cascades:
   cascade0:
     api_key: ws_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
