@@ -138,7 +138,8 @@ func buildConf(c *Credentials) string {
 	sb.WriteString("[Interface]\n")
 	sb.WriteString(fmt.Sprintf("PrivateKey = %s\n", c.PrivateKey))
 	sb.WriteString(fmt.Sprintf("Address = %s\n", addr))
-	sb.WriteString("DNS = 1.1.1.1\n")
+	// No DNS line — avoids resolvconf call which is not installed in the container.
+	// WARP is used for traffic routing only; the host DNS is unaffected.
 	sb.WriteString("Table = off\n")
 	sb.WriteString(fmt.Sprintf(
 		"PostUp = ip route replace default dev warp0 table %s; ip rule add fwmark %s table %s priority 100 2>/dev/null || true\n",
