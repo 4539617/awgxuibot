@@ -1306,33 +1306,35 @@ class API {
   }
 
   // ── WARP ───────────────────────────────────────────────────────────────────
+  // Note: use call() not callLocal() so that when a remote server is active
+  // the request is proxied to that server instead of always hitting master.
 
   async getWarpStatus() {
-    return this.callLocal({ method: 'get', path: '/warp' });
+    return this.call({ method: 'get', path: '/warp' });
   }
 
   async warpSetup() {
-    return this.callLocal({ method: 'post', path: '/warp/setup' });
+    return this.call({ method: 'post', path: '/warp/setup' });
   }
 
   async warpEnable() {
-    return this.callLocal({ method: 'post', path: '/warp/enable' });
+    return this.call({ method: 'post', path: '/warp/enable' });
   }
 
   async warpDisable() {
-    return this.callLocal({ method: 'post', path: '/warp/disable' });
+    return this.call({ method: 'post', path: '/warp/disable' });
   }
 
   async warpRemove() {
-    return this.callLocal({ method: 'post', path: '/warp/remove' });
+    return this.call({ method: 'post', path: '/warp/remove' });
   }
 
   async warpRoutingEnable() {
-    return this.callLocal({ method: 'post', path: '/warp/routing/enable' });
+    return this.call({ method: 'post', path: '/warp/routing/enable' });
   }
 
   async warpRoutingDisable() {
-    return this.callLocal({ method: 'post', path: '/warp/routing/disable' });
+    return this.call({ method: 'post', path: '/warp/routing/disable' });
   }
 
   // ── Metrics ────────────────────────────────────────────────────────────────
