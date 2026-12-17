@@ -410,7 +410,7 @@ new Vue({
       // Custom logo: base64 data URL, or '' to use built-in icon
       splashLogo: '',
       // Show country flag instead of logo in sidebar (uses server's public IP geolocation)
-      showCountryFlag: false,
+      showCountryFlag: true,
       // Runtime-only (returned by GET, not sent in PUT)
       hostname:         '',
       resolvedPublicIP: '',

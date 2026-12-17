@@ -69,6 +69,7 @@ type GlobalSettings struct {
 	SplashLogo string `json:"splashLogo"`
 
 	// ShowCountryFlag: when true, display the server's country flag emoji instead of the logo in the sidebar.
+	// Default: true — new installs show the flag out of the box.
 	ShowCountryFlag bool `json:"showCountryFlag"`
 }
 
@@ -166,6 +167,7 @@ var defaults = GlobalSettings{
 	SubnetPool:                 "10.8.0.0/16",
 	PortPool:                   "51831-65535",
 	DefaultFwPolicy:            "accept",
+	ShowCountryFlag:            true, // show server country flag instead of logo by default
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
