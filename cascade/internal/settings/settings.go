@@ -67,6 +67,9 @@ type GlobalSettings struct {
 
 	// Custom logo: base64 data URL (e.g. "data:image/png;base64,..."). Empty = use built-in icon.
 	SplashLogo string `json:"splashLogo"`
+
+	// ShowCountryFlag: when true, display the server's country flag emoji instead of the logo in the sidebar.
+	ShowCountryFlag bool `json:"showCountryFlag"`
 }
 
 // Template is an AWG2 obfuscation parameter set.
@@ -963,6 +966,8 @@ func applySettingKey(s *GlobalSettings, k, v string) {
 		if v == "" || strings.HasPrefix(v, "data:image/") {
 			s.SplashLogo = v
 		}
+	case "showCountryFlag":
+		s.ShowCountryFlag = v == "true"
 	}
 }
 
