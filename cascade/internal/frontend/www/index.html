@@ -2485,6 +2485,50 @@
             </div>
           </div>
 
+          <!-- Client Traffic Routing card -->
+          <div v-if="warp && warp.running"
+            class="dark:bg-neutral-800"
+            style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
+
+            <div style="font-weight:600; margin-bottom:12px;" class="dark:text-neutral-100">
+              🌐 Client Traffic Routing
+            </div>
+
+            <div style="font-size:0.88rem; margin-bottom:16px; line-height:1.6;" class="dark:text-neutral-300">
+              <span v-if="warp.routing" style="color:#16a34a; font-weight:600;">● Active</span>
+              <span v-else style="color:#6b7280;">● Inactive</span>
+              <span class="dark:text-neutral-400" style="color:#6b7280; margin-left:8px;">
+                — AWG/WireGuard client traffic exits via Cloudflare IP
+              </span>
+            </div>
+
+            <div style="font-size:0.82rem; margin-bottom:16px; line-height:1.6;" class="dark:text-neutral-400" style="color:#6b7280;">
+              When active, all traffic forwarded from AWG/WireGuard tunnel interfaces
+              is marked and routed through <code>warp0</code>.
+              External sites visited by VPN clients will see a <strong>Cloudflare IP</strong>, not your server's real IP.
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button v-if="!warp.routing"
+                @click="warpDoRoutingEnable()"
+                :disabled="warpActing"
+                class="text-sm text-white rounded"
+                style="padding:8px 20px; border:none; cursor:pointer; font-weight:500; background:#3b82f6;"
+                :style="{ opacity: warpActing ? 0.6 : 1 }">
+                {{ warpActing ? 'Working…' : '🔀 Route Clients via WARP' }}
+              </button>
+
+              <button v-if="warp.routing"
+                @click="warpDoRoutingDisable()"
+                :disabled="warpActing"
+                class="text-sm text-white rounded"
+                style="padding:8px 20px; border:none; cursor:pointer; font-weight:500; background:#ef4444;"
+                :style="{ opacity: warpActing ? 0.6 : 1 }">
+                {{ warpActing ? 'Working…' : '✕ Disable Client Routing' }}
+              </button>
+            </div>
+          </div>
+
           <!-- How it works note -->
           <div class="dark:text-neutral-500" style="font-size:0.8rem; color:#9ca3af; line-height:1.6;">
             When the tunnel is enabled, outgoing traffic from this server is routed through<br>

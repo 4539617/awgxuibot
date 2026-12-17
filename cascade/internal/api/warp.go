@@ -18,11 +18,13 @@ import (
 // RegisterWarp registers all /api/warp/* routes under the given auth-protected router.
 func RegisterWarp(api fiber.Router) {
 	g := api.Group("/warp")
-	g.Get("",            warpStatus)
-	g.Post("/setup",     warpSetup)
-	g.Post("/enable",    warpEnable)
-	g.Post("/disable",   warpDisable)
-	g.Post("/remove",    warpRemove)
+	g.Get("",                    warpStatus)
+	g.Post("/setup",             warpSetup)
+	g.Post("/enable",            warpEnable)
+	g.Post("/disable",           warpDisable)
+	g.Post("/remove",            warpRemove)
+	g.Post("/routing/enable",    warpRoutingEnable)
+	g.Post("/routing/disable",   warpRoutingDisable)
 }
 
 // GET /api/warp
@@ -74,4 +76,25 @@ func warpRemove(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
 	}
 	return c.JSON(warp.GetStatus())
+}
+
+// POST /api/warp/routing/enable
+// Installs iptables FORWARD MARK rules for all active AWG/WG tunnel interfaces
+// so that client traffic is routed through warp0 → Cloudflare.
+func warpRoutingEnable(c *fiber.Ctx) error {
+	s, err := warp.EnableRouting()
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	return c.JSON(s)
+}
+
+// POST /api/warp/routing/disable
+// Removes all iptables FORWARD MARK rules added by EnableRouting.
+func warpRoutingDisable(c *fiber.Ctx) error {
+	s, err := warp.DisableRouting()
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
+	}
+	return c.JSON(s)
 }

@@ -7998,6 +7998,32 @@ new Vue({
       }
     },
 
+    async warpDoRoutingEnable() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpRoutingEnable();
+        this.showToast('Client traffic will now exit via Cloudflare', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Failed to enable routing', 'error');
+      } finally {
+        this.warpActing = false;
+      }
+    },
+
+    async warpDoRoutingDisable() {
+      if (this.warpActing) return;
+      this.warpActing = true;
+      try {
+        this.warp = await this.api.warpRoutingDisable();
+        this.showToast('Client traffic routing via WARP disabled', 'success');
+      } catch (e) {
+        this.showToast(e.message || 'Failed to disable routing', 'error');
+      } finally {
+        this.warpActing = false;
+      }
+    },
+
   },
   filters: {
     bytes,

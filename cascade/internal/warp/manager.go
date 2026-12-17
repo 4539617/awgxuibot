@@ -29,6 +29,7 @@ const (
 type Status struct {
 	Configured bool   `json:"configured"` // credentials exist in DB
 	Running    bool   `json:"running"`    // warp0 interface is up
+	Routing    bool   `json:"routing"`    // iptables FORWARD MARK active for client traffic
 	Endpoint   string `json:"endpoint"`   // Cloudflare endpoint in use
 	ClientIP   string `json:"clientIP"`   // assigned tunnel IP
 	PublicKey  string `json:"publicKey"`  // our WG public key
@@ -44,6 +45,7 @@ func GetStatus() Status {
 	return Status{
 		Configured: true,
 		Running:    running,
+		Routing:    routingEnabled(),
 		Endpoint:   creds.Endpoint,
 		ClientIP:   creds.ClientIP4,
 		PublicKey:  creds.PublicKey,
@@ -116,10 +118,68 @@ func Disable() (*Status, error) {
 	return &s, nil
 }
 
-// Remove disables WARP and deletes stored credentials.
+// Remove disables WARP, removes routing rules and deletes stored credentials.
 func Remove() error {
+	_, _ = DisableRouting()
 	_, _ = Disable()
 	return deleteCreds()
+}
+
+// EnableRouting installs iptables FORWARD MARK rules so that traffic forwarded
+// from every active AWG/WireGuard tunnel interface is marked with fwmark 0xCAFE
+// and therefore routed through warp0 → Cloudflare.
+func EnableRouting() (*Status, error) {
+	if !ifaceUp(warpIfaceName) {
+		return nil, fmt.Errorf("warp routing: tunnel is not running — enable WARP first")
+	}
+
+	ifaces := activeTunnelIfaces()
+	if len(ifaces) == 0 {
+		return nil, fmt.Errorf("warp routing: no active AWG/WireGuard interfaces found")
+	}
+
+	for _, iface := range ifaces {
+		// Idempotent: -C checks existence before -A insert.
+		cmd := fmt.Sprintf(
+			"iptables -t mangle -C FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || "+
+				"iptables -t mangle -A FORWARD -i %s -j MARK --set-mark %s",
+			iface, warpFwMarkHex, iface, warpFwMarkHex)
+		if _, err := util.ExecDefault(cmd); err != nil {
+			return nil, fmt.Errorf("warp routing: iptables FORWARD %s: %w", iface, err)
+		}
+		log.Printf("warp: routing enabled for interface %s", iface)
+	}
+
+	if err := saveFlag("routing", "1"); err != nil {
+		log.Printf("warp: warning: could not persist routing flag: %v", err)
+	}
+
+	s := GetStatus()
+	return &s, nil
+}
+
+// DisableRouting removes all iptables FORWARD MARK rules added by EnableRouting.
+func DisableRouting() (*Status, error) {
+	ifaces := activeTunnelIfaces()
+	// Also try interfaces that may have been active when routing was enabled
+	// but are now down — scan iptables directly.
+	ifaces = append(ifaces, markedIfacesFromIptables()...)
+	ifaces = dedup(ifaces)
+
+	for _, iface := range ifaces {
+		cmd := fmt.Sprintf(
+			"iptables -t mangle -D FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || true",
+			iface, warpFwMarkHex)
+		util.ExecSilent(cmd) //nolint:errcheck
+		log.Printf("warp: routing disabled for interface %s", iface)
+	}
+
+	if err := saveFlag("routing", "0"); err != nil {
+		log.Printf("warp: warning: could not persist routing flag: %v", err)
+	}
+
+	s := GetStatus()
+	return &s, nil
 }
 
 // ── wg-quick config builder ───────────────────────────────────────────────────
@@ -160,19 +220,87 @@ func buildConf(c *Credentials) string {
 
 // ── routing helpers ───────────────────────────────────────────────────────────
 
-func addRoutingRules() {
-	// Idempotent: check before add.
-	util.ExecSilent(fmt.Sprintf( //nolint:errcheck
-		"ip route replace default dev warp0 table %s", warpRoutingTable))
-	util.ExecSilent(fmt.Sprintf( //nolint:errcheck
-		"ip rule add fwmark %s table %s priority 100 2>/dev/null || true", warpFwMarkHex, warpRoutingTable))
-}
-
 func removeRoutingRules() {
 	util.ExecSilent(fmt.Sprintf( //nolint:errcheck
 		"ip route del default dev warp0 table %s 2>/dev/null || true", warpRoutingTable))
 	util.ExecSilent(fmt.Sprintf( //nolint:errcheck
 		"ip rule del fwmark %s table %s 2>/dev/null || true", warpFwMarkHex, warpRoutingTable))
+}
+
+// activeTunnelIfaces returns names of AWG/WireGuard interfaces currently UP on the host.
+// Reads interface IDs from SQLite and checks each with `ip link show`.
+func activeTunnelIfaces() []string {
+	rows, err := db.DB().Query(`SELECT id FROM interfaces ORDER BY created_at`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var result []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
+		if ifaceUp(id) {
+			result = append(result, id)
+		}
+	}
+	return result
+}
+
+// markedIfacesFromIptables parses `iptables -t mangle -S FORWARD` to find
+// interfaces that already have a MARK rule (so we can remove them even if
+// they are no longer in DB or currently down).
+func markedIfacesFromIptables() []string {
+	out, err := util.ExecSilentFast("iptables -t mangle -S FORWARD 2>/dev/null")
+	if err != nil {
+		return nil
+	}
+	var result []string
+	for _, line := range strings.Split(out, "\n") {
+		// -A FORWARD -i awg0 -j MARK --set-xmark 0xcafe/0xffffffff
+		if !strings.Contains(line, "-j MARK") || !strings.Contains(line, warpFwMarkHex) {
+			continue
+		}
+		parts := strings.Fields(line)
+		for i, p := range parts {
+			if p == "-i" && i+1 < len(parts) {
+				result = append(result, parts[i+1])
+			}
+		}
+	}
+	return result
+}
+
+// routingEnabled returns true if the routing flag is stored as "1" in DB.
+func routingEnabled() bool {
+	var val string
+	err := db.DB().QueryRow(`SELECT value FROM warp_config WHERE key = 'routing'`).Scan(&val)
+	return err == nil && val == "1"
+}
+
+// saveFlag stores a simple key/value in warp_config.
+func saveFlag(key, value string) error {
+	_, err := db.DB().Exec(
+		`INSERT INTO warp_config(key, value) VALUES(?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		key, value,
+	)
+	return err
+}
+
+// dedup removes duplicate strings from a slice.
+func dedup(ss []string) []string {
+	seen := make(map[string]struct{}, len(ss))
+	out := ss[:0]
+	for _, s := range ss {
+		if _, ok := seen[s]; !ok {
+			seen[s] = struct{}{}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // ── interface probe ───────────────────────────────────────────────────────────

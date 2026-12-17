@@ -1327,6 +1327,14 @@ class API {
     return this.callLocal({ method: 'post', path: '/warp/remove' });
   }
 
+  async warpRoutingEnable() {
+    return this.callLocal({ method: 'post', path: '/warp/routing/enable' });
+  }
+
+  async warpRoutingDisable() {
+    return this.callLocal({ method: 'post', path: '/warp/routing/disable' });
+  }
+
   // ── Metrics ────────────────────────────────────────────────────────────────
 
   async getMetrics() {
