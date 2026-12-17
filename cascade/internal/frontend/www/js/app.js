@@ -409,10 +409,13 @@ new Vue({
       splashColor2: '#1e3a5f',
       // Custom logo: base64 data URL, or '' to use built-in icon
       splashLogo: '',
+      // Show country flag instead of logo in sidebar (uses server's public IP geolocation)
+      showCountryFlag: false,
       // Runtime-only (returned by GET, not sent in PUT)
       hostname:         '',
       resolvedPublicIP: '',
       publicIPWarning:  '',
+      countryCode:      '',
     },
     settingsSaved: false,
     templates: [],
@@ -6163,7 +6166,7 @@ new Vue({
         // Strip runtime-only fields and fields managed by dedicated save handlers.
         // defaultFwPolicy has its own saveDefaultFwPolicy() path — exclude here to
         // avoid triggering an unnecessary firewall RebuildChains on every Settings save.
-        const { hostname, resolvedPublicIP, publicIPWarning, defaultFwPolicy, ...storable } = this.globalSettings;
+        const { hostname, resolvedPublicIP, publicIPWarning, countryCode, defaultFwPolicy, ...storable } = this.globalSettings;
         const updated = await this.api.updateSettings(storable);
         // Merge response back (includes fresh resolvedPublicIP / hostname).
         this.globalSettings = { ...this.globalSettings, ...updated };
@@ -8303,6 +8306,18 @@ new Vue({
     // Logo src: custom base64 data URL if set, otherwise the built-in icon-only SVG.
     appLogoSrc() {
       return this.globalSettings.splashLogo || 'img/logo-icon.svg';
+    },
+
+    // Country flag emoji for the server's public IP, e.g. "🇳🇱" for NL.
+    // Returns '' if country code is unknown.
+    serverFlagEmoji() {
+      const code = this.globalSettings.countryCode || '';
+      if (!code || code.length !== 2) return '';
+      // Convert ISO 3166-1 alpha-2 to regional indicator symbols (flag emoji).
+      // 'A' = 0x1F1E6, offset from 'A'.charCodeAt(0) = 65
+      const offset = 0x1F1E6 - 65;
+      return String.fromCodePoint(code.charCodeAt(0) + offset) +
+             String.fromCodePoint(code.charCodeAt(1) + offset);
     },
 
 

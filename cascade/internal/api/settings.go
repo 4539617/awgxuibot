@@ -59,8 +59,9 @@ type SettingsResponse struct {
 	Hostname         string `json:"hostname"`
 	ResolvedPublicIP string `json:"resolvedPublicIP"`
 	PublicIPWarning  string `json:"publicIPWarning"`
-	AwgMode          string `json:"awgMode"`     // "userspace" | "kernel"
-	NetworkMode      string `json:"networkMode"` // "host" | "bridge" | "none"
+	AwgMode          string `json:"awgMode"`       // "userspace" | "kernel"
+	NetworkMode      string `json:"networkMode"`   // "host" | "bridge" | "none"
+	CountryCode      string `json:"countryCode"`   // ISO 3166-1 alpha-2, e.g. "NL"
 }
 
 // RegisterSettings registers all /api/settings and /api/templates routes.
@@ -89,6 +90,7 @@ func RegisterSettings(api fiber.Router) {
 		}
 		hostname := getHostname()
 		resolvedIP, ipWarn := settings.ResolvePublicIP(s.PublicIPMode, s.PublicIPManual)
+		countryCode := settings.ResolveCountryCode(resolvedIP)
 		return c.JSON(SettingsResponse{
 			GlobalSettings:   *s,
 			Hostname:         hostname,
@@ -96,6 +98,7 @@ func RegisterSettings(api fiber.Router) {
 			PublicIPWarning:  ipWarn,
 			AwgMode:          awgRunMode(),
 			NetworkMode:      dockerNetworkMode(),
+			CountryCode:      countryCode,
 		})
 	})
 

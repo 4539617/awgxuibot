@@ -506,9 +506,16 @@
           </button>
           <!-- All nav content wrapped so it fades when collapsed; inner scroll here -->
           <div class="nav-content" style="min-width:256px; flex:1; display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden;">
-          <!-- Logo -->
+          <!-- Logo / Country Flag -->
           <div style="padding: 20px 16px 14px;">
-            <img :src="appLogoSrc" style="width:96px; max-width:100%; height:auto; display:block;" alt="Cascade" />
+            <!-- Country flag mode: big emoji flag -->
+            <div v-if="globalSettings.showCountryFlag && serverFlagEmoji"
+              style="width:96px; height:96px; display:flex; align-items:center; justify-content:center; font-size:72px; line-height:1; user-select:none;"
+              :title="globalSettings.countryCode + ' — ' + (globalSettings.resolvedPublicIP || '')">
+              {{ serverFlagEmoji }}
+            </div>
+            <!-- Normal logo -->
+            <img v-else :src="appLogoSrc" style="width:96px; max-width:100%; height:auto; display:block;" alt="Cascade" />
           </div>
           <!-- Router identity -->
           <div style="padding: 0 16px 14px; border-bottom: 1px solid #e5e7eb;" class="dark:border-neutral-700">
@@ -4582,6 +4589,18 @@
                     <p class="text-xs text-gray-400 dark:text-neutral-500">Recommended size: <strong>128&times;128 px</strong> (square, transparent background).</p>
                   </div>
                 </div>
+
+                <!-- Country flag toggle -->
+                <label style="display:inline-flex; align-items:center; gap:10px; cursor:pointer; margin-top:12px; user-select:none;">
+                  <input type="checkbox" v-model="globalSettings.showCountryFlag"
+                    style="width:16px; height:16px; cursor:pointer; accent-color:#3b82f6;">
+                  <span class="text-sm dark:text-neutral-300">
+                    Show country flag instead of logo
+                    <span v-if="serverFlagEmoji" style="margin-left:6px; font-size:1.1em;">{{ serverFlagEmoji }}</span>
+                    <span v-if="globalSettings.countryCode" class="text-xs text-gray-400 dark:text-neutral-500" style="margin-left:4px;">({{ globalSettings.countryCode }})</span>
+                    <span v-if="!globalSettings.countryCode" class="text-xs text-gray-400 dark:text-neutral-500" style="margin-left:4px;">(country not detected yet)</span>
+                  </span>
+                </label>
               </div>
 
               <!-- ── Gradient ── -->

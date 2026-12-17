@@ -6,6 +6,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -25,6 +26,75 @@ type ipCacheEntry struct {
 }
 
 var globalIPCache = &ipCacheEntry{ttl: 5 * time.Minute}
+
+// countryCacheEntry caches the country code lookup result.
+type countryCacheEntry struct {
+	mu          sync.Mutex
+	countryCode string // ISO 3166-1 alpha-2, e.g. "NL", "DE"
+	fetchedAt   time.Time
+	ttl         time.Duration
+}
+
+var globalCountryCache = &countryCacheEntry{ttl: 30 * time.Minute}
+
+// ResolveCountryCode returns the ISO 3166-1 alpha-2 country code for the given
+// public IP address (e.g. "NL", "DE", "US"). Returns "" on any error.
+// Results are cached for 30 minutes.
+func ResolveCountryCode(ip string) string {
+	if ip == "" {
+		return ""
+	}
+	return globalCountryCache.resolve(ip)
+}
+
+func (c *countryCacheEntry) resolve(ip string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.countryCode != "" && time.Since(c.fetchedAt) < c.ttl {
+		return c.countryCode
+	}
+
+	code := fetchCountryCode(ip)
+	c.countryCode = code
+	c.fetchedAt = time.Now()
+	return code
+}
+
+// fetchCountryCode queries ip-api.com (free, no API key, 45 req/min limit).
+// Falls back to ipinfo.io on failure.
+func fetchCountryCode(ip string) string {
+	type ipAPIResp struct {
+		CountryCode string `json:"countryCode"`
+		Status      string `json:"status"`
+	}
+	client := &http.Client{Timeout: 4 * time.Second}
+
+	// Try ip-api.com first (no key required, works from most hosts).
+	resp, err := client.Get("http://ip-api.com/json/" + ip + "?fields=status,countryCode")
+	if err == nil && resp.StatusCode == http.StatusOK {
+		defer resp.Body.Close()
+		var r ipAPIResp
+		if json.NewDecoder(resp.Body).Decode(&r) == nil && r.Status == "success" && r.CountryCode != "" {
+			return r.CountryCode
+		}
+	}
+
+	// Fallback: ipinfo.io (also free, no key for basic fields).
+	type ipInfoResp struct {
+		Country string `json:"country"`
+	}
+	resp2, err := client.Get("https://ipinfo.io/" + ip + "/json")
+	if err == nil && resp2.StatusCode == http.StatusOK {
+		defer resp2.Body.Close()
+		var r ipInfoResp
+		if json.NewDecoder(resp2.Body).Decode(&r) == nil && r.Country != "" {
+			return r.Country
+		}
+	}
+
+	return ""
+}
 
 // ResolvePublicIP resolves the router's public IP according to mode:
 //   - "manual" → returns publicIPManual as-is, no network calls
