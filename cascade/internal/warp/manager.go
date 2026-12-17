@@ -158,23 +158,21 @@ func EnableRouting() (*Status, error) {
 
 	ipt := iptablesBin()
 
-	// 1. Enable src_valid_mark so the kernel applies fwmark-based routing
-	//    to forwarded (non-local) packets.
-	util.ExecSilent("sysctl -w net.ipv4.conf.all.src_valid_mark=1") //nolint:errcheck
-
-	// 2. MARK rule per tunnel interface.
+	// 1. MARK in PREROUTING (not FORWARD) so the kernel sees the mark
+	//    when making the forwarding route decision. FORWARD runs after
+	//    the routing decision — marks set there are too late for ip rule lookup.
 	for _, iface := range ifaces {
 		cmd := fmt.Sprintf(
-			"%s -t mangle -C FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || "+
-				"%s -t mangle -A FORWARD -i %s -j MARK --set-mark %s",
+			"%s -t mangle -C PREROUTING -i %s -j MARK --set-mark %s 2>/dev/null || "+
+				"%s -t mangle -A PREROUTING -i %s -j MARK --set-mark %s",
 			ipt, iface, warpFwMarkHex, ipt, iface, warpFwMarkHex)
 		if _, err := util.ExecDefault(cmd); err != nil {
-			return nil, fmt.Errorf("warp routing: iptables FORWARD %s: %w", iface, err)
+			return nil, fmt.Errorf("warp routing: iptables PREROUTING %s: %w", iface, err)
 		}
-		log.Printf("warp: routing mark enabled for interface %s", iface)
+		log.Printf("warp: routing mark (PREROUTING) enabled for interface %s", iface)
 	}
 
-	// 3. MASQUERADE on warp0 so Cloudflare sees our tunnel IP (172.16.0.2),
+	// 2. MASQUERADE on warp0 so Cloudflare sees our tunnel IP (172.16.0.2),
 	//    not the original client IP which CF would reject.
 	masqCmd := fmt.Sprintf(
 		"%s -t nat -C POSTROUTING -o %s -j MASQUERADE 2>/dev/null || "+
@@ -201,12 +199,14 @@ func DisableRouting() (*Status, error) {
 	ifaces = append(ifaces, markedIfacesFromIptables()...)
 	ifaces = dedup(ifaces)
 
-	// Remove MARK rules.
+	// Remove MARK rules from both PREROUTING and FORWARD (clean up old rules too).
 	for _, iface := range ifaces {
-		cmd := fmt.Sprintf(
+		util.ExecSilent(fmt.Sprintf( //nolint:errcheck
+			"%s -t mangle -D PREROUTING -i %s -j MARK --set-mark %s 2>/dev/null || true",
+			ipt, iface, warpFwMarkHex))
+		util.ExecSilent(fmt.Sprintf( //nolint:errcheck
 			"%s -t mangle -D FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || true",
-			ipt, iface, warpFwMarkHex)
-		util.ExecSilent(cmd) //nolint:errcheck
+			ipt, iface, warpFwMarkHex))
 		log.Printf("warp: routing mark disabled for interface %s", iface)
 	}
 
@@ -298,10 +298,11 @@ func activeTunnelIfaces() []string {
 // interfaces that already have a MARK rule (so we can remove them even if
 // they are no longer in DB or currently down).
 func markedIfacesFromIptables() []string {
-	out, err := util.ExecSilentFast(iptablesBin() + " -t mangle -S FORWARD 2>/dev/null")
-	if err != nil {
-		return nil
-	}
+	// Check both PREROUTING (current) and FORWARD (legacy) chains.
+	ipt := iptablesBin()
+	out, _ := util.ExecSilentFast(ipt + " -t mangle -S PREROUTING 2>/dev/null")
+	out2, _ := util.ExecSilentFast(ipt + " -t mangle -S FORWARD 2>/dev/null")
+	out += "\n" + out2
 	var result []string
 	for _, line := range strings.Split(out, "\n") {
 		// -A FORWARD -i awg0 -j MARK --set-xmark 0xcafe/0xffffffff
