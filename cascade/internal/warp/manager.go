@@ -137,9 +137,15 @@ func Remove() error {
 	return deleteCreds()
 }
 
-// EnableRouting installs iptables FORWARD MARK rules so that traffic forwarded
-// from every active AWG/WireGuard tunnel interface is marked with fwmark 0xCAFE
-// and therefore routed through warp0 → Cloudflare.
+// EnableRouting installs rules so that traffic forwarded from AWG/WireGuard
+// tunnel interfaces exits through warp0 → Cloudflare.
+//
+// Routing chain:
+//  1. sysctl net.ipv4.conf.all.src_valid_mark=1  — kernel respects fwmark on
+//     forwarded packets when looking up the route table
+//  2. iptables mangle FORWARD MARK 0xCAFE        — mark packets from each iface
+//  3. ip rule 100 fwmark 0xcafe → table 51820    — already set by wg-quick PostUp
+//  4. iptables nat POSTROUTING MASQUERADE on warp0 — NAT so CF sees tunnel IP
 func EnableRouting() (*Status, error) {
 	if !ifaceUp(warpIfaceName) {
 		return nil, fmt.Errorf("warp routing: tunnel is not running — enable WARP first")
@@ -150,9 +156,14 @@ func EnableRouting() (*Status, error) {
 		return nil, fmt.Errorf("warp routing: no active AWG/WireGuard interfaces found")
 	}
 
+	ipt := iptablesBin()
+
+	// 1. Enable src_valid_mark so the kernel applies fwmark-based routing
+	//    to forwarded (non-local) packets.
+	util.ExecSilent("sysctl -w net.ipv4.conf.all.src_valid_mark=1") //nolint:errcheck
+
+	// 2. MARK rule per tunnel interface.
 	for _, iface := range ifaces {
-		// Idempotent: -C checks existence before -A insert.
-		ipt := iptablesBin()
 		cmd := fmt.Sprintf(
 			"%s -t mangle -C FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || "+
 				"%s -t mangle -A FORWARD -i %s -j MARK --set-mark %s",
@@ -160,8 +171,19 @@ func EnableRouting() (*Status, error) {
 		if _, err := util.ExecDefault(cmd); err != nil {
 			return nil, fmt.Errorf("warp routing: iptables FORWARD %s: %w", iface, err)
 		}
-		log.Printf("warp: routing enabled for interface %s", iface)
+		log.Printf("warp: routing mark enabled for interface %s", iface)
 	}
+
+	// 3. MASQUERADE on warp0 so Cloudflare sees our tunnel IP (172.16.0.2),
+	//    not the original client IP which CF would reject.
+	masqCmd := fmt.Sprintf(
+		"%s -t nat -C POSTROUTING -o %s -j MASQUERADE 2>/dev/null || "+
+			"%s -t nat -A POSTROUTING -o %s -j MASQUERADE",
+		ipt, warpIfaceName, ipt, warpIfaceName)
+	if _, err := util.ExecDefault(masqCmd); err != nil {
+		return nil, fmt.Errorf("warp routing: iptables MASQUERADE: %w", err)
+	}
+	log.Printf("warp: MASQUERADE enabled on %s", warpIfaceName)
 
 	if err := saveFlag("routing", "1"); err != nil {
 		log.Printf("warp: warning: could not persist routing flag: %v", err)
@@ -171,22 +193,31 @@ func EnableRouting() (*Status, error) {
 	return &s, nil
 }
 
-// DisableRouting removes all iptables FORWARD MARK rules added by EnableRouting.
+// DisableRouting removes all iptables rules and sysctl set by EnableRouting.
 func DisableRouting() (*Status, error) {
+	ipt := iptablesBin()
+
 	ifaces := activeTunnelIfaces()
-	// Also try interfaces that may have been active when routing was enabled
-	// but are now down — scan iptables directly.
 	ifaces = append(ifaces, markedIfacesFromIptables()...)
 	ifaces = dedup(ifaces)
 
+	// Remove MARK rules.
 	for _, iface := range ifaces {
-		ipt := iptablesBin()
 		cmd := fmt.Sprintf(
 			"%s -t mangle -D FORWARD -i %s -j MARK --set-mark %s 2>/dev/null || true",
 			ipt, iface, warpFwMarkHex)
 		util.ExecSilent(cmd) //nolint:errcheck
-		log.Printf("warp: routing disabled for interface %s", iface)
+		log.Printf("warp: routing mark disabled for interface %s", iface)
 	}
+
+	// Remove MASQUERADE rule.
+	masqCmd := fmt.Sprintf(
+		"%s -t nat -D POSTROUTING -o %s -j MASQUERADE 2>/dev/null || true",
+		ipt, warpIfaceName)
+	util.ExecSilent(masqCmd) //nolint:errcheck
+
+	// Restore src_valid_mark to default.
+	util.ExecSilent("sysctl -w net.ipv4.conf.all.src_valid_mark=0") //nolint:errcheck
 
 	if err := saveFlag("routing", "0"); err != nil {
 		log.Printf("warp: warning: could not persist routing flag: %v", err)
