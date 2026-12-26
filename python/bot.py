@@ -2725,11 +2725,13 @@ async def process_request_access(callback_query: types.CallbackQuery):
 
     # Если запрос уже был отправлен и ожидает решения — ничего не делаем
     if config.users_db.has_pending_request(user_id):
+        config.users_db.add_user_event(user_id, "🔁 Повторный запрос на доступ (ожидает решения)")
         await callback_query.answer()
         return
 
     # Фиксируем запрос как ожидающий
     config.users_db.add_pending_request(user_id)
+    config.users_db.add_user_event(user_id, "📨 Отправил запрос на доступ")
 
     admin_id = config.users_db.get_main_admin()
     user_info = f"@{username}" if username else first_name
@@ -2837,6 +2839,9 @@ async def process_admin_decision(callback_query: types.CallbackQuery):
         user_info = str(user_id)
 
     config.users_db.remove_pending_request(user_id)
+    config.users_db.add_user_event(
+        user_id, "✅ Доступ разрешён" if action == "approve" else "❌ Заблокирован"
+    )
 
     if action == "approve":
         if config.users_db.add_user(user_id, username, callback_query.from_user.id):
@@ -2876,6 +2881,8 @@ async def process_reset_pending(callback_query: types.CallbackQuery):
     config.users_db.remove_pending_request(user_id)
     config.users_db.clear_pay_awaiting(user_id)  # снимаем флаг незавершённой оплаты
     config.users_db.clear_pay_sent(user_id)       # снимаем флаг отправленного запроса
+    config.users_db.clear_temp_issued(user_id)
+    config.users_db.add_user_event(user_id, "🔄 Статус сброшен администратором")
 
     await callback_query.message.edit_text(
         f"🔄 Статус сброшен для {user_info}.\n\n"
@@ -3024,6 +3031,7 @@ async def _issue_temp_awg(callback_query: types.CallbackQuery, duration: str, us
 
     _awg_peer_save(peer_id, peer_name)
     config.users_db.set_temp_issued(user_id)
+    config.users_db.add_user_event(user_id, f"🔑 Получил временный AWG ключ на {duration_text}")
 
     expiry_str = expires_dt.strftime("%Y-%m-%d %H:%M UTC")
     try:
@@ -3086,6 +3094,7 @@ async def _issue_temp_vless(callback_query: types.CallbackQuery, duration: str, 
 
     if result['success']:
         config.users_db.set_temp_issued(user_id)
+        config.users_db.add_user_event(user_id, f"🔑 Получил временный VLESS ключ на {duration_text}")
         vless_link = await get_client_link(xui_client, email, result['uuid'], config.vpn, config.xui.inbound_id)
         if not vless_link:
             await callback_query.message.edit_text(f"❌ Ошибка получения ссылки")
@@ -3138,17 +3147,29 @@ def _get_pay_price(period_code: str) -> str:
     return raw if raw else "не указана"
 
 
+def _format_user_history(user_id: int) -> str:
+    """Блок «История действий» для карточки кандидата (пустая строка, если событий нет)."""
+    events = config.users_db.get_user_events(user_id)
+    if not events:
+        return ""
+    lines = "\n".join(f"• <code>{ts[:16]}</code> {ev}" for ts, ev in events)
+    return f"\n\n📜 <b>История действий:</b>\n{lines}"
+
+
 async def _try_auto_pay_request(user_id: int) -> bool:
     """Если кандидату ранее выдали временный ключ — отправляет ему запрос на оплату.
     Флаг снимается только после успешной доставки. Возвращает True, если запрос отправлен."""
     if not config.users_db.get_temp_issued(user_id):
         return False
+    config.users_db.add_user_event(user_id, "🔁 Повторное обращение после временного ключа")
     try:
         await _send_pay_period_request(user_id)
     except Exception as e:
         logger.error(f"Не удалось отправить автозапрос на оплату {user_id}: {e}")
+        config.users_db.add_user_event(user_id, "⚠️ Не удалось автоматически отправить запрос на оплату")
         return False
     config.users_db.clear_temp_issued(user_id)
+    config.users_db.add_user_event(user_id, "💳 Автоматически получил запрос на оплату")
     return True
 
 
@@ -3216,6 +3237,7 @@ async def process_pay_request(callback_query: types.CallbackQuery, state: FSMCon
 
     try:
         await _send_pay_period_request(user_id)
+        config.users_db.add_user_event(user_id, "💳 Админ отправил запрос на оплату")
         await callback_query.message.edit_text(
             callback_query.message.text + "\n\n⏳ Запрос на оплату отправлен кандидату.",
             parse_mode="HTML",
@@ -3304,6 +3326,7 @@ async def process_pay_confirm(callback_query: types.CallbackQuery):
 
     # Сохраняем флаг: кандидат ожидает ссылку на оплату
     config.users_db.set_pay_awaiting(user_id, period_code)
+    config.users_db.add_user_event(user_id, f"✅ Выбрал период {period_text} и подтвердил оплату ({price})")
 
     admin_id = config.users_db.get_main_admin()
 
@@ -3400,6 +3423,7 @@ async def process_payment_link_input(message: types.Message, state: FSMContext):
             f"👇 Перейдите по ссылке для оплаты:\n{link}",
             parse_mode="HTML",
         )
+        config.users_db.add_user_event(candidate_id, f"🔗 Получил ссылку на оплату ({period_text})")
         await message.answer(f"✅ Ссылка отправлена кандидату (ID: <code>{candidate_id}</code>).", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Не удалось отправить ссылку кандидату: {e}")
@@ -4699,11 +4723,13 @@ async def show_pending_requests(callback_query: types.CallbackQuery):
             label = f"@{chat.username}" if chat.username else chat.first_name or str(uid)
         except:
             label = str(uid)
-        # Иконки: 💳 ожидает ссылку → 📨 запрос отправлен → 🕐 обычный
+        # Иконки: 💳 ожидает ссылку → 📨 запрос на оплату отправлен → 🔑 выдан временный ключ → 🕐 обычный
         if config.users_db.get_pay_awaiting(uid):
             icon = "💳"
         elif config.users_db.get_pay_sent(uid):
             icon = "📨"
+        elif config.users_db.get_temp_issued(uid):
+            icon = "🔑"
         else:
             icon = "🕐"
         buttons.append([InlineKeyboardButton(
@@ -4769,7 +4795,8 @@ async def show_pending_card(callback_query: types.CallbackQuery):
         f"🆕 <b>Запрос на доступ</b>\n\n"
         f"👤 Пользователь: {user_info}\n"
         f"📝 Имя: {user_full_name}\n"
-        f"🆔 ID: <code>{user_id}</code>",
+        f"🆔 ID: <code>{user_id}</code>"
+        f"{_format_user_history(user_id)}",
         reply_markup=admin_keyboard,
         parse_mode="HTML"
     )

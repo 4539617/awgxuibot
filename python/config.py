@@ -923,6 +923,18 @@ class UserDatabase:
             """)
 
             conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    event TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT (datetime('now', 'localtime'))
+                )
+            """)
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_user_events_user_id ON user_events(user_id)"
+            )
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS panel_outages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     panel_id TEXT NOT NULL,
@@ -1281,6 +1293,32 @@ class UserDatabase:
             logger.error(f"Ошибка удаления pending-запроса: {e}")
             return False
 
+
+    # ── История действий кандидата ──────────────────────────────────────────
+    def add_user_event(self, user_id: int, event: str) -> None:
+        """Записать событие в историю действий пользователя/кандидата."""
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute(
+                    "INSERT INTO user_events (user_id, event) VALUES (?, ?)",
+                    (user_id, event),
+                )
+        except Exception as e:
+            logger.error(f"Ошибка записи события для {user_id}: {e}")
+
+    def get_user_events(self, user_id: int, limit: int = 20) -> list:
+        """Последние события [(created_at, event), ...] в хронологическом порядке."""
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                rows = conn.execute(
+                    "SELECT created_at, event FROM user_events WHERE user_id = ? "
+                    "ORDER BY id DESC LIMIT ?",
+                    (user_id, limit),
+                ).fetchall()
+            return list(reversed(rows))
+        except Exception as e:
+            logger.error(f"Ошибка чтения событий для {user_id}: {e}")
+            return []
 
     def get_admin_setting(self, key: str, default: str = "") -> str:
         """Получить произвольную настройку администратора из admin_settings."""
