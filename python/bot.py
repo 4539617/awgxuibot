@@ -3093,14 +3093,7 @@ async def _issue_temp_vless(callback_query: types.CallbackQuery, duration: str, 
 
         # Отправляем ключ пользователю
         try:
-            # Первое сообщение - только ссылка
-            await bot.send_message(
-                user_id,
-                f"<code>{vless_link}</code>",
-                parse_mode="HTML"
-            )
-            
-            # Второе сообщение - информация с кнопками
+            # Ссылку не отправляем — она показывается вместе с QR по кнопке «Показать QR»
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="📱 Показать QR", callback_data=f"showqr_{result['uuid']}")],
                 [InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")]
