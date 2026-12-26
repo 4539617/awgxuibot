@@ -1344,6 +1344,26 @@ class UserDatabase:
         except Exception as e:
             logger.error(f"Ошибка сброса pay_sent для {user_id}: {e}")
 
+    # ── Флаг «кандидату выдан временный ключ» ──────────────────────────────
+    def set_temp_issued(self, user_id: int) -> None:
+        """Запомнить, что незарегистрированному пользователю выдан временный ключ."""
+        self.set_admin_setting(f"temp_issued_{user_id}", "1")
+
+    def get_temp_issued(self, user_id: int) -> bool:
+        """True если пользователю уже выдавали временный ключ (оплата ещё не запрашивалась)."""
+        return self.get_admin_setting(f"temp_issued_{user_id}", "") == "1"
+
+    def clear_temp_issued(self, user_id: int) -> None:
+        """Снять флаг выданного временного ключа."""
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute(
+                    "DELETE FROM admin_settings WHERE key = ?",
+                    (f"temp_issued_{user_id}",),
+                )
+        except Exception as e:
+            logger.error(f"Ошибка сброса temp_issued для {user_id}: {e}")
+
     def import_users_from_db(self, source_db_path: str) -> dict:
         """Импортировать пользователей из другой bot_users.db (слияние).
 

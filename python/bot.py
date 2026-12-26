@@ -1352,6 +1352,17 @@ async def cmd_start(message: Message, state: FSMContext):
                 parse_mode="HTML"
             )
     else:
+        # Кандидату ранее выдали временный ключ — при следующем обращении
+        # автоматически отправляем запрос на оплату (один раз)
+        if config.users_db.get_temp_issued(user_id):
+            config.users_db.clear_temp_issued(user_id)
+            if not config.users_db.get_pay_sent(user_id):
+                try:
+                    await _send_pay_period_request(user_id)
+                    return
+                except Exception as e:
+                    logger.error(f"Не удалось отправить запрос на оплату {user_id}: {e}")
+
         # Если запрос уже ожидает решения — молчим (не показываем кнопку повторно)
         if config.users_db.has_pending_request(user_id):
             await message.answer(
@@ -3013,6 +3024,7 @@ async def _issue_temp_awg(callback_query: types.CallbackQuery, duration: str, us
         return
 
     _awg_peer_save(peer_id, peer_name)
+    config.users_db.set_temp_issued(user_id)
 
     expiry_str = expires_dt.strftime("%Y-%m-%d %H:%M UTC")
     try:
@@ -3074,6 +3086,7 @@ async def _issue_temp_vless(callback_query: types.CallbackQuery, duration: str, 
     result = await xui_client.add_client(email, 0, days, comment)
 
     if result['success']:
+        config.users_db.set_temp_issued(user_id)
         vless_link = await get_client_link(xui_client, email, result['uuid'], config.vpn, config.xui.inbound_id)
         if not vless_link:
             await callback_query.message.edit_text(f"❌ Ошибка получения ссылки")
@@ -3133,6 +3146,27 @@ def _get_pay_price(period_code: str) -> str:
     return raw if raw else "не указана"
 
 
+async def _send_pay_period_request(user_id: int) -> None:
+    """Отправляет кандидату выбор периода оплаты и помечает запрос как отправленный.
+    Бросает исключение, если сообщение не удалось доставить."""
+    p1h  = _get_pay_price("1h")
+    p3d  = _get_pay_price("3d")
+    p30d = _get_pay_price("30d")
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"⏱ 1 час  —  {p1h}",   callback_data=f"pay_period_1h_{user_id}")],
+        [InlineKeyboardButton(text=f"📅 3 дня  —  {p3d}",   callback_data=f"pay_period_3d_{user_id}")],
+        [InlineKeyboardButton(text=f"📅 30 дней  —  {p30d}", callback_data=f"pay_period_30d_{user_id}")],
+    ])
+    await bot.send_message(
+        user_id,
+        "💳 <b>Выберите период действия доступа:</b>",
+        reply_markup=keyboard,
+        parse_mode="HTML",
+    )
+    config.users_db.set_pay_sent(user_id)
+
+
 @dp.callback_query(lambda c: c.data and c.data.startswith("pay_req_") and not c.data.startswith("pay_req_back_"))
 async def process_pay_request(callback_query: types.CallbackQuery, state: FSMContext):
     """Отправляет кандидату выбор периода оплаты с ценами.
@@ -3174,25 +3208,8 @@ async def process_pay_request(callback_query: types.CallbackQuery, state: FSMCon
         )
         return
 
-    p1h  = _get_pay_price("1h")
-    p3d  = _get_pay_price("3d")
-    p30d = _get_pay_price("30d")
-
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"⏱ 1 час  —  {p1h}",   callback_data=f"pay_period_1h_{user_id}")],
-        [InlineKeyboardButton(text=f"📅 3 дня  —  {p3d}",   callback_data=f"pay_period_3d_{user_id}")],
-        [InlineKeyboardButton(text=f"📅 30 дней  —  {p30d}", callback_data=f"pay_period_30d_{user_id}")],
-    ])
-
     try:
-        await bot.send_message(
-            user_id,
-            "💳 <b>Выберите период действия доступа:</b>",
-            reply_markup=keyboard,
-            parse_mode="HTML",
-        )
-        # Помечаем: запрос успешно отправлен кандидату
-        config.users_db.set_pay_sent(user_id)
+        await _send_pay_period_request(user_id)
         await callback_query.message.edit_text(
             callback_query.message.text + "\n\n⏳ Запрос на оплату отправлен кандидату.",
             parse_mode="HTML",
