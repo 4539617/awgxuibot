@@ -1354,14 +1354,8 @@ async def cmd_start(message: Message, state: FSMContext):
     else:
         # Кандидату ранее выдали временный ключ — при следующем обращении
         # автоматически отправляем запрос на оплату (один раз)
-        if config.users_db.get_temp_issued(user_id):
-            config.users_db.clear_temp_issued(user_id)
-            if not config.users_db.get_pay_sent(user_id):
-                try:
-                    await _send_pay_period_request(user_id)
-                    return
-                except Exception as e:
-                    logger.error(f"Не удалось отправить запрос на оплату {user_id}: {e}")
+        if await _try_auto_pay_request(user_id):
+            return
 
         # Если запрос уже ожидает решения — молчим (не показываем кнопку повторно)
         if config.users_db.has_pending_request(user_id):
@@ -2724,6 +2718,11 @@ async def process_request_access(callback_query: types.CallbackQuery):
         await callback_query.answer()
         return
 
+    # Кандидату уже выдали временный ключ — вместо повторного запроса шлём запрос на оплату
+    if await _try_auto_pay_request(user_id):
+        await callback_query.answer()
+        return
+
     # Если запрос уже был отправлен и ожидает решения — ничего не делаем
     if config.users_db.has_pending_request(user_id):
         await callback_query.answer()
@@ -3144,6 +3143,20 @@ def _get_pay_price(period_code: str) -> str:
     """Возвращает цену из БД или 'не указана'."""
     raw = config.users_db.get_admin_setting(f"pay_price_{period_code}", "")
     return raw if raw else "не указана"
+
+
+async def _try_auto_pay_request(user_id: int) -> bool:
+    """Если кандидату ранее выдали временный ключ — отправляет ему запрос на оплату.
+    Флаг снимается только после успешной доставки. Возвращает True, если запрос отправлен."""
+    if not config.users_db.get_temp_issued(user_id):
+        return False
+    try:
+        await _send_pay_period_request(user_id)
+    except Exception as e:
+        logger.error(f"Не удалось отправить автозапрос на оплату {user_id}: {e}")
+        return False
+    config.users_db.clear_temp_issued(user_id)
+    return True
 
 
 async def _send_pay_period_request(user_id: int) -> None:
