@@ -1360,7 +1360,7 @@ async def cmd_start(message: Message, state: FSMContext):
         # Если запрос уже ожидает решения — молчим (не показываем кнопку повторно)
         if config.users_db.has_pending_request(user_id):
             await message.answer(
-                "⏳ Ваш запрос на доступ уже отправлен.\n\n",
+                "⏳ Ваш запрос уже отправлен.\n\n",
                 parse_mode="HTML"
             )
             return
@@ -1739,7 +1739,6 @@ async def show_my_client_details(callback_query: types.CallbackQuery):
     # Редактируем текущее сообщение - показываем информацию с кнопками
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="🔑 Показать ключ", callback_data=f"showmykey_{client_uuid}"),
             InlineKeyboardButton(text="📱 Показать QR", callback_data=f"showqr_{client_uuid}")
         ],
         [InlineKeyboardButton(text="🔙 Назад", callback_data="cmd_myclients")]
@@ -3890,7 +3889,7 @@ async def show_server_status(callback_query: types.CallbackQuery, state: FSMCont
             ],
             [
                 InlineKeyboardButton(text="🖥️ 3x-ui", callback_data="select_panel_to_connect"),
-                InlineKeyboardButton(text="🔒 Cascade", callback_data="select_cascade_default")
+                InlineKeyboardButton(text="🛡 Cascade", callback_data="select_cascade_default")
             ],
             [
                 InlineKeyboardButton(text="📱 Приложения", callback_data="app_settings"),
@@ -4003,12 +4002,12 @@ async def backup_menu(callback_query: types.CallbackQuery, state: FSMContext):
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="🖥️ Бэкап системы",  callback_data="backup_system"),
-            InlineKeyboardButton(text="📊 Бэкап 3x-ui",    callback_data="backup_3xui"),
+            InlineKeyboardButton(text="🖥️ Система",  callback_data="backup_system"),
+            InlineKeyboardButton(text="🛡 3x-ui",    callback_data="backup_3xui"),
         ],
         [
-            InlineKeyboardButton(text="🔗 Бэкап Cascade",  callback_data="backup_cascade"),
-            InlineKeyboardButton(text="📦 Полный бэкап",   callback_data="backup_full"),
+            InlineKeyboardButton(text="🛡 Cascade",  callback_data="backup_cascade"),
+            InlineKeyboardButton(text="📦 Полный",   callback_data="backup_full"),
         ],
         [
             InlineKeyboardButton(text="📥 Импорт Config.yaml", callback_data="import_config_yaml"),
@@ -4167,7 +4166,7 @@ async def do_backup_3xui(callback_query: types.CallbackQuery, state: FSMContext)
         await _send_backup_result(
             callback_query.message, zip_path, summary,
             "Бэкап 3x-ui создан",
-            {"📊 3X-UI": summary},
+            {"🛡 3X-UI": summary},
         )
     except Exception as e:
         logger.error(f"[backup_3xui] ошибка: {e}", exc_info=True)
@@ -4196,7 +4195,7 @@ async def do_backup_cascade(callback_query: types.CallbackQuery, state: FSMConte
         await _send_backup_result(
             callback_query.message, zip_path, summary,
             "Бэкап Cascade создан",
-            {"🔗 CASCADE": summary},
+            {"🛡 CASCADE": summary},
         )
     except Exception as e:
         logger.error(f"[backup_cascade] ошибка: {e}", exc_info=True)
@@ -4282,14 +4281,14 @@ async def create_backup(callback_query: types.CallbackQuery, state: FSMContext):
             lines.append(f"  • {label}: {status}")
 
         lines.append("")
-        lines.append("<b>📊 3X-UI</b>")
+        lines.append("<b>🛡 3X-UI</b>")
         for server, items in _panel_groups.items():
             lines.append(f"   <b>{server}:</b>")
             for short_key, status in items.items():
                 lines.append(f"    • {server} {short_key}: {status}")
 
         lines.append("")
-        lines.append("<b>🔗 CASCADE</b>")
+        lines.append("<b>🛡 CASCADE</b>")
         for server, items in _cascade_groups.items():
             lines.append(f"   <b>{server}:</b>")
             for short_key, status in items.items():
@@ -4731,7 +4730,7 @@ async def show_pending_requests(callback_query: types.CallbackQuery):
         elif config.users_db.get_temp_issued(uid):
             icon = "🔑"
         else:
-            icon = "🕐"
+            icon = "🆕"
         buttons.append([InlineKeyboardButton(
             text=f"{icon} {label}",
             callback_data=f"pending_card_{uid}"
@@ -7575,7 +7574,7 @@ async def show_stability_chart(callback_query: types.CallbackQuery, state: FSMCo
         await bot.send_photo(
             callback_query.message.chat.id,
             photo=types.BufferedInputFile(tl_bytes, filename="timeline.png"),
-            caption=f"📊 <b>Количество случаев недоступности:</b>\n{stats_text}",
+            caption=f"📊 <b>Статистика эпизодов потери соединения с сервисом:</b>\n{stats_text}",
             parse_mode="HTML",
         )
         # Фото 2: предыдущий месяц
