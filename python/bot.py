@@ -3851,14 +3851,12 @@ async def show_server_status(callback_query: types.CallbackQuery, state: FSMCont
         # Добавляем кнопки в два ряда
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [
-                InlineKeyboardButton(text="💾 Бэкап", callback_data="backup_menu")
+                InlineKeyboardButton(text="💾 Бэкап", callback_data="backup_menu"),
+                InlineKeyboardButton(text="📊 Статистика", callback_data="stability_chart")
             ],
             [
                 InlineKeyboardButton(text="🔔 Уведомления", callback_data="notification_settings"),
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="show_users")
-            ],
-            [
-                InlineKeyboardButton(text="📊 Статистика", callback_data="stability_chart")
             ],
             [
                 InlineKeyboardButton(text="🖥️ 3x-ui", callback_data="select_panel_to_connect"),
