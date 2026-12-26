@@ -1410,10 +1410,11 @@ class UserDatabase:
             'users_added': int,   # новых пользователей
             'users_skipped': int, # уже существовали
             'clients_added': int, # новых записей user_clients
+            'events_added': int,  # новых записей user_events
             'errors': list[str],  # ошибки (если были)
           }
         """
-        result = {'users_added': 0, 'users_skipped': 0, 'clients_added': 0, 'errors': []}
+        result = {'users_added': 0, 'users_skipped': 0, 'clients_added': 0, 'events_added': 0, 'errors': []}
         try:
             with sqlite3.connect(source_db_path) as src:
                 # ── allowed_users ────────────────────────────────────────────
@@ -1470,6 +1471,27 @@ class UserDatabase:
                                 (user_id, email, uuid, comment, panel_id, created_at)
                             )
                             result['clients_added'] += 1
+
+                # ── user_events (история действий) ───────────────────────────
+                try:
+                    src_events = src.execute(
+                        "SELECT user_id, event, created_at FROM user_events"
+                    ).fetchall()
+                except Exception:
+                    src_events = []  # в старых базах таблицы нет — это не ошибка
+
+                with sqlite3.connect(self.db_path) as dst:
+                    for user_id, event, created_at in src_events:
+                        existing = dst.execute(
+                            "SELECT 1 FROM user_events WHERE user_id = ? AND event = ? AND created_at = ?",
+                            (user_id, event, created_at)
+                        ).fetchone()
+                        if not existing:
+                            dst.execute(
+                                "INSERT INTO user_events (user_id, event, created_at) VALUES (?, ?, ?)",
+                                (user_id, event, created_at)
+                            )
+                            result['events_added'] += 1
 
         except Exception as e:
             result['errors'].append(f"Общая ошибка: {e}")
