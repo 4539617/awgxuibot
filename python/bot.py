@@ -2885,8 +2885,28 @@ async def process_reset_pending(callback_query: types.CallbackQuery):
 
 
 
+# Сроки временных ключей: код -> (дней, подпись)
+_TEMP_KEY_DURATIONS = {
+    '1h': (1/24, '1 час'),      # 1 час = 1/24 дня
+    '1d': (1, '1 день'),
+    '3d': (3, '3 дня'),
+    '7d': (7, '7 дней'),
+    '30d': (30, '30 дней')
+}
+
+
+def _get_default_cascade():
+    """Cascade-сервер по умолчанию для выдачи AWG-ключей (первый в списке, если не выбран)."""
+    servers = config.get_cascade_servers()
+    if not servers:
+        return None
+    cid = config.users_db.get_admin_setting("default_cascade_id", "")
+    return next((s for s in servers if s.cascade_id == cid), servers[0])
+
+
 @dp.callback_query(lambda c: c.data and c.data.startswith('temp_'))
 async def process_temp_key_request(callback_query: types.CallbackQuery):
+    """Админ выбрал срок временного ключа — предлагаем выбрать протокол (VLESS / AWG)."""
     if not is_admin(callback_query.from_user.id):
         await callback_query.answer("⛔ Повторите позже", show_alert=True)
         return
@@ -2896,16 +2916,139 @@ async def process_temp_key_request(callback_query: types.CallbackQuery):
     duration = parts[1]  # 1h, 1d, 3d, 7d, 30d
     user_id = int(parts[2])
 
-    # Определяем количество дней для ключа
-    duration_map = {
-        '1h': (1/24, '1 час'),      # 1 час = 1/24 дня
-        '1d': (1, '1 день'),
-        '3d': (3, '3 дня'),
-        '7d': (7, '7 дней'),
-        '30d': (30, '30 дней')
-    }
+    cascade = _get_default_cascade()
+    if not cascade:
+        # Cascade не настроен — прежнее поведение (только VLESS)
+        await _issue_temp_vless(callback_query, duration, user_id)
+        return
 
-    days, duration_text = duration_map.get(duration, (1, '1 день'))
+    _, duration_text = _TEMP_KEY_DURATIONS.get(duration, (1, '1 день'))
+    panel_cfg = config.get_current_panel()
+    panel_alias = getattr(panel_cfg, 'alias', '') if panel_cfg else ''
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🔐 VLESS · 3x-ui {panel_alias}".strip(),
+                              callback_data=f"tkp:vless:{duration}:{user_id}")],
+        [InlineKeyboardButton(text=f"🔒 AWG · Cascade {cascade.label}",
+                              callback_data=f"tkp:awg:{duration}:{user_id}")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"pending_card_{user_id}")],
+    ])
+    await callback_query.message.edit_text(
+        f"🔑 <b>Ключ на {duration_text}</b> для <code>{user_id}</code>\n\nВыберите протокол:",
+        parse_mode="HTML",
+        reply_markup=keyboard,
+    )
+    await callback_query.answer()
+
+
+@dp.callback_query(lambda c: c.data and c.data.startswith('tkp:'))
+async def process_temp_key_protocol(callback_query: types.CallbackQuery):
+    """Админ выбрал протокол временного ключа для кандидата."""
+    if not is_admin(callback_query.from_user.id):
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
+        return
+
+    _, proto, duration, user_id_str = callback_query.data.split(':', 3)
+    user_id = int(user_id_str)
+    if proto == "awg":
+        await _issue_temp_awg(callback_query, duration, user_id)
+    else:
+        await _issue_temp_vless(callback_query, duration, user_id)
+
+
+async def _issue_temp_awg(callback_query: types.CallbackQuery, duration: str, user_id: int):
+    """Выдать кандидату временный AWG-ключ на Cascade-сервере по умолчанию."""
+    days, duration_text = _TEMP_KEY_DURATIONS.get(duration, (1, '1 день'))
+
+    srv = _get_default_cascade()
+    if not srv:
+        await callback_query.answer("❌ Cascade-серверы не настроены", show_alert=True)
+        return
+
+    try:
+        chat = await bot.get_chat(user_id)
+        user_info = f"@{chat.username}" if chat.username else (chat.first_name or str(user_id))
+        username = chat.username
+        if not username:
+            first_name = chat.first_name or ""
+            username = (first_name.lower().replace(" ", "_") or "user") if first_name.isascii() else str(user_id)
+    except Exception:
+        user_info = str(user_id)
+        username = str(user_id)
+
+    random_suffix = ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
+    # Формат {username}_{suffix} — по нему AWG-ключи пользователя ищутся в списке ключей
+    peer_name = f"{username}_{random_suffix}".replace(" ", "_")
+
+    await callback_query.message.edit_text(
+        f"🔄 Создаю временный AWG ключ на {duration_text} (<b>{srv.label}</b>)...",
+        parse_mode="HTML",
+    )
+
+    expires_dt = datetime.utcnow() + timedelta(days=days)
+    expired_at_str = expires_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    try:
+        async with CascadeClient(
+            url=srv.url,
+            api_key=srv.api_key,
+            username=srv.username,
+            password=srv.password,
+            label=srv.label,
+        ) as client:
+            await client.health()
+            iface = await client.get_or_create_awgxuibot_interface()
+            iface_id = iface.get("id")
+            if not iface_id:
+                raise CascadeAPIError("не удалось получить ID интерфейса")
+            peer = await client.create_peer(iface_id, peer_name, expired_at=expired_at_str)
+        peer_id = peer.get("id") if isinstance(peer, dict) else None
+        if not peer_id:
+            raise CascadeAPIError("не удалось получить ID пира")
+    except CascadeAPIError as e:
+        await callback_query.message.edit_text(
+            f"❌ Ошибка создания AWG ключа на <b>{srv.label}</b>: <i>{e}</i>",
+            parse_mode="HTML",
+        )
+        await callback_query.answer()
+        return
+
+    _awg_peer_save(peer_id, peer_name)
+
+    expiry_str = expires_dt.strftime("%Y-%m-%d %H:%M UTC")
+    try:
+        await bot.send_message(
+            user_id,
+            f"🎁 <b>Временный AWG ключ на {duration_text}</b>\n\n"
+            f"🖥 Сервер: <b>{srv.label}</b>\n"
+            f"📅 Истекает: {expiry_str}\n"
+            f"⚠️ После истечения срока ключ будет деактивирован",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="📱 Показать QR / Ключ",
+                                      callback_data=f"awg_showqr:{srv.cascade_id}:{iface_id}:{peer_id}")],
+                [InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")],
+            ]),
+        )
+        await callback_query.message.edit_text(
+            f"✅ Временный AWG ключ на {duration_text} выдан пользователю {user_info}!\n\n"
+            f"🖥 Сервер: {srv.label}\n"
+            f"📧 Имя ключа: <code>{peer_name}</code>",
+            parse_mode="HTML",
+        )
+    except Exception:
+        await callback_query.message.edit_text(
+            f"⚠️ AWG ключ создан, но не удалось отправить пользователю {user_info}.\n\n"
+            f"Возможно, пользователь заблокировал бота.\n\n"
+            f"🖥 Сервер: {srv.label}\n"
+            f"📧 Имя ключа: <code>{peer_name}</code>",
+            parse_mode="HTML",
+        )
+    await callback_query.answer()
+
+
+async def _issue_temp_vless(callback_query: types.CallbackQuery, duration: str, user_id: int):
+    """Выдать кандидату временный VLESS-ключ на текущей панели 3x-ui."""
+    days, duration_text = _TEMP_KEY_DURATIONS.get(duration, (1, '1 день'))
 
     try:
         chat = await bot.get_chat(user_id)
@@ -3698,8 +3841,11 @@ async def show_server_status(callback_query: types.CallbackQuery, state: FSMCont
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="show_users")
             ],
             [
-                InlineKeyboardButton(text="📊 Статистика", callback_data="stability_chart"),
-                InlineKeyboardButton(text="🖥️ Сервер", callback_data="select_panel_to_connect")
+                InlineKeyboardButton(text="📊 Статистика", callback_data="stability_chart")
+            ],
+            [
+                InlineKeyboardButton(text="🖥️ 3x-ui", callback_data="select_panel_to_connect"),
+                InlineKeyboardButton(text="🔒 Cascade", callback_data="select_cascade_default")
             ],
             [
                 InlineKeyboardButton(text="📱 Приложения", callback_data="app_settings"),
@@ -6164,7 +6310,7 @@ async def show_panels_list(callback_query: types.CallbackQuery, state: FSMContex
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [
                 InlineKeyboardButton(text="🔄 Обновить", callback_data="refresh_panels"),
-                InlineKeyboardButton(text="🖥️ Сервер", callback_data="select_panel_to_connect")
+                InlineKeyboardButton(text="🖥️ 3x-ui", callback_data="select_panel_to_connect")
             ],
             [
                 InlineKeyboardButton(text="◀️ Назад", callback_data="back_to_server_status")
@@ -6837,7 +6983,7 @@ async def _render_servers_screen(callback_query: types.CallbackQuery, is_refresh
     except Exception as e:
         logger.warning(f"Не удалось получить метрики сервера для экрана Серверы: {e}")
 
-    text = f"🖥️ <b>Сервер</b>\n\n{panel_block}{metrics_block}"
+    text = f"🖥️ <b>3x-ui</b>\n\n{panel_block}{metrics_block}"
     try:
         await callback_query.message.edit_text(text, parse_mode="HTML", reply_markup=keyboard)
     except Exception:
@@ -6882,6 +7028,75 @@ async def refresh_servers(callback_query: types.CallbackQuery, state: FSMContext
     except Exception as e:
         logger.error(f"Ошибка обновления экрана серверов: {e}")
         await callback_query.answer(f"❌ Ошибка: {str(e)}", show_alert=True)
+
+# ─── Cascade: выбор сервера по умолчанию для выдачи AWG-ключей ────────────
+
+async def _render_cascade_screen(callback_query: types.CallbackQuery, is_refresh: bool = False):
+    """Экран 'Cascade': список Cascade-серверов, выбранный (✅) используется для AWG-ключей."""
+    servers = config.get_cascade_servers()
+    if not servers:
+        await callback_query.answer("❌ Cascade-серверы не настроены", show_alert=True)
+        return
+
+    current = _get_default_cascade()
+    buttons = []
+    for srv in servers:
+        dot = "🟢" if _cascade_online.get(srv.cascade_id, True) else "🔴"
+        icon = "✅" if current and srv.cascade_id == current.cascade_id else "⏸️"
+        buttons.append([InlineKeyboardButton(
+            text=f"{icon} {dot} {srv.label}",
+            callback_data=f"set_cascade:{srv.cascade_id}",
+        )])
+    buttons.append([
+        InlineKeyboardButton(text="🔄 Обновить", callback_data="refresh_cascade"),
+        InlineKeyboardButton(text="◀️ Назад", callback_data="server_status"),
+    ])
+
+    text = (
+        "🔒 <b>Cascade</b>\n\n"
+        f"Сервер по умолчанию для AWG-ключей: <b>{current.label}</b>\n\n"
+        "Выбранный сервер используется при выдаче AWG-ключа новому запросу на доступ."
+    )
+    try:
+        await callback_query.message.edit_text(
+            text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
+        )
+    except Exception:
+        pass  # сообщение не изменилось
+
+    if is_refresh:
+        await callback_query.answer("✅ Обновлено")
+
+
+@dp.callback_query(lambda c: c.data in ("select_cascade_default", "refresh_cascade"))
+async def select_cascade_default(callback_query: types.CallbackQuery, state: FSMContext):
+    """Открыть/обновить экран выбора Cascade-сервера по умолчанию."""
+    if not is_admin(callback_query.from_user.id):
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
+        return
+    is_refresh = callback_query.data == "refresh_cascade"
+    if not is_refresh:
+        await callback_query.answer()
+    await _refresh_panel_states_now()
+    await _render_cascade_screen(callback_query, is_refresh=is_refresh)
+
+
+@dp.callback_query(lambda c: c.data and c.data.startswith("set_cascade:"))
+async def set_default_cascade(callback_query: types.CallbackQuery, state: FSMContext):
+    """Сохранить выбранный Cascade-сервер как сервер по умолчанию."""
+    if not is_admin(callback_query.from_user.id):
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
+        return
+    cascade_id = callback_query.data.split(":", 1)[1]
+    srv = next((s for s in config.get_cascade_servers() if s.cascade_id == cascade_id), None)
+    if not srv:
+        await callback_query.answer("❌ Сервер не найден", show_alert=True)
+        return
+    config.users_db.set_admin_setting("default_cascade_id", cascade_id)
+    await callback_query.answer(f"✅ Выбран: {srv.label}")
+    await _render_cascade_screen(callback_query)
+
+
 
 
 def _build_month_heatmap(panel_states: dict, panels: dict, year: int, month: int) -> bytes:
