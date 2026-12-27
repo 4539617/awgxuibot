@@ -7146,9 +7146,7 @@ async def _render_cascade_screen(callback_query: types.CallbackQuery, is_refresh
 
     text = (
         "🔒 <b>Cascade</b>\n\n"
-        f"Сервер по умолчанию для AWG-ключей: <b>{current.label}</b>\n\n"
         f"{online_block}\n\n"
-        "Выбранный сервер используется при выдаче AWG-ключа новому запросу на доступ."
     )
     try:
         await callback_query.message.edit_text(
