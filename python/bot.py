@@ -2,6 +2,7 @@ import asyncio
 import logging
 import random
 import re
+import html as _html
 import socket
 import string
 from io import BytesIO
@@ -7078,6 +7079,36 @@ async def refresh_servers(callback_query: types.CallbackQuery, state: FSMContext
 
 # ─── Cascade: выбор сервера по умолчанию для выдачи AWG-ключей ────────────
 
+async def _get_cascade_online_peers(srv) -> list:
+    """Имена пиров Cascade-сервера, у которых handshake был не более 3 минут назад
+    (тот же критерий «онлайн», что и в панели Cascade). Опрашиваются все интерфейсы."""
+    from datetime import timezone
+    now = datetime.now(timezone.utc)
+    online = []
+    async with CascadeClient(
+        url=srv.url,
+        api_key=srv.api_key,
+        username=srv.username,
+        password=srv.password,
+        label=srv.label,
+    ) as client:
+        for iface in await client.list_interfaces():
+            iface_id = iface.get("id")
+            if not iface_id:
+                continue
+            for peer in await client.list_peers(iface_id):
+                hs = peer.get("latestHandshakeAt")
+                if not hs or peer.get("peerType") == "interconnect":
+                    continue
+                try:
+                    hs_dt = datetime.fromisoformat(hs.replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                if now - hs_dt < timedelta(minutes=3):
+                    online.append(peer.get("name") or peer.get("id", "?"))
+    return sorted(online, key=str.lower)
+
+
 async def _render_cascade_screen(callback_query: types.CallbackQuery, is_refresh: bool = False):
     """Экран 'Cascade': список Cascade-серверов, выбранный (✅) используется для AWG-ключей."""
     servers = config.get_cascade_servers()
@@ -7099,9 +7130,24 @@ async def _render_cascade_screen(callback_query: types.CallbackQuery, is_refresh
         InlineKeyboardButton(text="◀️ Назад", callback_data="server_status"),
     ])
 
+    try:
+        online_peers = await _get_cascade_online_peers(current)
+        max_shown = 30
+        shown = "\n".join(f"• {_html.escape(n)}" for n in online_peers[:max_shown])
+        if len(online_peers) > max_shown:
+            shown += f"\n… и ещё {len(online_peers) - max_shown}"
+        online_block = (
+            f"👥 <b>Сейчас онлайн ({len(online_peers)}):</b>\n{shown}" if online_peers
+            else "👥 <b>Сейчас онлайн:</b> никого"
+        )
+    except Exception as e:
+        logger.warning(f"[cascade_screen] не удалось получить онлайн-пиров {current.cascade_id}: {e}")
+        online_block = "👥 <b>Сейчас онлайн:</b> ❌ не удалось получить данные"
+
     text = (
         "🔒 <b>Cascade</b>\n\n"
         f"Сервер по умолчанию для AWG-ключей: <b>{current.label}</b>\n\n"
+        f"{online_block}\n\n"
         "Выбранный сервер используется при выдаче AWG-ключа новому запросу на доступ."
     )
     try:
