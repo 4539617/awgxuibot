@@ -8058,13 +8058,25 @@ async def on_app_code(callback_query: types.CallbackQuery):
         return
     await callback_query.answer()
     code = _app_api.create_code(user.id, _app_username(user))
-    await callback_query.message.answer(
-        "🔑 <b>Вход в приложение</b>\n\n"
-        "Откройте приложение → «+» → «Серверы из бота» и вставьте строку:\n\n"
-        f"<code>{_APP_API_URL}/a/{code}</code>\n\n"
-        "⏱ Действует 15 минут, использовать можно один раз.\n"
-        "Приложение получит по одному ключу со всех серверов и само переключится "
-        "на следующий, если связь с текущим пропадёт.",
+    link = f"{_APP_API_URL}/a/{code}"
+
+    qr = qrcode.QRCode(box_size=8, border=2)
+    qr.add_data(link)
+    qr.make()
+    buf = BytesIO()
+    qr.make_image(fill_color="black", back_color="white").save(buf, format="PNG")
+
+    await callback_query.message.answer_photo(
+        photo=types.BufferedInputFile(buf.getvalue(), filename="app_login.png"),
+        caption=(
+            "🔑 <b>Вход в приложение</b>\n\n"
+            "Откройте приложение → «+» → «Серверы из бота» и вставьте строку "
+            "или отсканируйте QR-код через «+» → «Сканировать QR»:\n\n"
+            f"<code>{link}</code>\n\n"
+            "⏱ Действует 15 минут, использовать можно один раз.\n"
+            "Приложение получит по одному ключу со всех серверов и само переключится "
+            "на следующий, если связь с текущим пропадёт."
+        ),
         parse_mode="HTML",
     )
 
