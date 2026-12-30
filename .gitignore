@@ -98,3 +98,5 @@ BOB.md
 *.apk
 sdk.err
 .shots/
+android-wsl-*.sh
+android/
