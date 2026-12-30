@@ -93,3 +93,8 @@ volumes/
 config.yaml
 BOB.md
 294/
+
+# Android build artifacts / local debug files
+*.apk
+sdk.err
+.shots/

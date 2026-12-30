@@ -20,6 +20,7 @@ from config import config
 from utils import XUIClient, generate_vless_link, get_client_link, setup_logging
 from panel_monitor import PanelMonitor
 from cascade_client import CascadeClient, CascadeAPIError, AWGXUIBOT_IFACE_NAME, AWGXUIBOT_PROTOCOL
+from app_api import AppApi
 
 try:
     from remote_monitor import RemoteMonitor
@@ -118,6 +119,22 @@ def _awg_peer_get_name(peer_id: str) -> str | None:
             "SELECT peer_name FROM awg_peers WHERE peer_id=?", (peer_id,)
         ).fetchone()
     return row[0] if row else None
+
+
+# ─── API для Android-приложения (см. app_api.py) ─────────────────────────────
+# APP_API_PORT — порт HTTP API (0 = выключен), APP_API_URL — публичный адрес для кода входа.
+_app_api: AppApi | None = None
+_APP_API_URL = _os.environ.get("APP_API_URL", "").strip().rstrip("/")
+
+
+def _app_username(user: types.User) -> str:
+    """Имя пользователя для имени пира — та же логика, что при выдаче AWG-ключа."""
+    if user.username:
+        return user.username
+    first_name = user.first_name or ""
+    if first_name.isascii():
+        return first_name.lower().replace(" ", "_") or "user"
+    return str(user.id)
 
 
 def get_panel_online_status(panel_id: str) -> bool:
@@ -8013,6 +8030,8 @@ async def show_download_menu(callback_query: types.CallbackQuery):
         [InlineKeyboardButton(text=p["name"], callback_data=p.get("callback", f"app_platform_{i}"))]
         for i, p in enumerate(_apps_platforms)
     ]
+    if _app_api is not None:
+        rows.append([InlineKeyboardButton(text="🔑 Код входа в приложение", callback_data="app_code")])
     rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_to_start")])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     text = "📱 <b>Скачать приложение</b>\n\nВыберите платформу:"
@@ -8025,6 +8044,29 @@ async def show_download_menu(callback_query: types.CallbackQuery):
     except Exception as e:
         logger.error(f"[app_download] ошибка отправки: {e}")
         await callback_query.message.answer(text, parse_mode="HTML", reply_markup=markup)
+
+
+@dp.callback_query(lambda c: c.data == "app_code")
+async def on_app_code(callback_query: types.CallbackQuery):
+    """Одноразовый код входа для Android-приложения (серверы и ключи приложение получит само)."""
+    user = callback_query.from_user
+    if not is_allowed(user.id):
+        await callback_query.answer("⛔ Повторите позже", show_alert=True)
+        return
+    if _app_api is None or not _APP_API_URL:
+        await callback_query.answer("❌ API приложения не настроен (APP_API_URL)", show_alert=True)
+        return
+    await callback_query.answer()
+    code = _app_api.create_code(user.id, _app_username(user))
+    await callback_query.message.answer(
+        "🔑 <b>Вход в приложение</b>\n\n"
+        "Откройте приложение → «+» → «Серверы из бота» и вставьте строку:\n\n"
+        f"<code>{_APP_API_URL}/a/{code}</code>\n\n"
+        "⏱ Действует 15 минут, использовать можно один раз.\n"
+        "Приложение получит по одному ключу со всех серверов и само переключится "
+        "на следующий, если связь с текущим пропадёт.",
+        parse_mode="HTML",
+    )
 
 
 @dp.callback_query(lambda c: c.data and (
@@ -8236,6 +8278,7 @@ async def main():
         panel_monitoring_task   = None
         system_monitoring_task  = None
         remote_monitoring_task  = None
+        app_api_runner          = None
 
         try:
             # ── Монитор панелей (доступность) ───────────────────────────────
@@ -8287,10 +8330,30 @@ async def main():
             else:
                 logger.info("⏸️ Мониторинг ресурсов недоступен")
 
+            # ── API для Android-приложения ───────────────────────────────────
+            app_api_port = int(_os.environ.get("APP_API_PORT", "8088") or 0)
+            if app_api_port and cascade_servers:
+                global _app_api
+                # токены приложения храним в ./data (смонтирован), чтобы переживали пересборку
+                _data_dir = _os.path.join(_os.path.dirname(__file__), "..", "data")
+                _app_db = _os.path.join(_data_dir, "app_api.db") if _os.path.isdir(_data_dir) else _AWG_PEERS_DB
+                _app_api = AppApi(config, _app_db, is_allowed, _awg_peer_save)
+                try:
+                    app_api_runner = await _app_api.start(app_api_port)
+                except Exception as e:
+                    _app_api = None
+                    logger.error(f"❌ Не удалось запустить API приложения на порту {app_api_port}: {e}")
+                else:
+                    if not _APP_API_URL:
+                        logger.warning("⚠️ APP_API_URL не задан — код входа в приложение выдаваться не будет")
+
             # ── Polling ──────────────────────────────────────────────────────
             await dp.start_polling(bot)
 
         finally:
+            if app_api_runner:
+                await app_api_runner.cleanup()
+
             async def _stop(name, monitor, task):
                 if monitor and task:
                     logger.info(f"🛑 Остановка {name}...")

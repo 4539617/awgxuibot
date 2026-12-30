@@ -6,6 +6,11 @@ services:
       target: xuibot
     container_name: xuibot
     restart: always
+    ports:
+      - "${APP_API_PORT:-8088}:${APP_API_PORT:-8088}"  # API для Android-приложения (см. python/app_api.py)
+    environment:
+      - APP_API_PORT=${APP_API_PORT:-8088}
+      - APP_API_URL=${APP_API_URL:-}  # публичный адрес, например https://api.example.com или http://IP:8088
     volumes:
       - ./config.yaml:/app/config.yaml:rw  # Конфигурация (read-write для переключения панелей)
       - ./logs:/app/logs
