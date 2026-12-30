@@ -7,10 +7,13 @@
 #
 #   POST /app/v1/activate   {"code": "ABCD2345"} -> {"token", "servers": [...]}
 #   GET  /app/v1/servers    Authorization: Bearer <token> -> {"servers": [...]}
+#   GET  /a/<код>           страница для браузера: скачать APK (код при этом НЕ погашается)
+#   GET  /app/cascadewg.apk актуальный APK из python/app_apk/
 #
 # server: {"id", "label", "config"} либо {"id", "label", "error"}.
 import asyncio
 import logging
+import os
 import secrets
 import sqlite3
 import time
@@ -28,6 +31,33 @@ CODE_TTL_SEC = 15 * 60
 SERVER_TIMEOUT_SEC = 25
 MAX_FAILS = 10          # неверных кодов с одного IP ...
 FAILS_WINDOW_SEC = 600  # ... за это окно
+
+APK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_apk", "cascadewg.apk")
+
+_PAGE = """<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CascadeWG</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#0F172A;color:#e5e7eb;font-family:system-ui,sans-serif}}
+.card{{max-width:420px;margin:24px;padding:28px;border-radius:16px;background:#1e293b;text-align:center}}
+h1{{margin:0 0 6px;font-size:1.5rem}}p{{color:#94a3b8;line-height:1.5}}
+a.btn{{display:inline-block;margin:12px 0;padding:14px 28px;border-radius:10px;background:#2563eb;
+color:#fff;text-decoration:none;font-weight:600}}
+code{{display:block;margin-top:8px;padding:10px;border-radius:8px;background:#0F172A;color:#e5e7eb;
+word-break:break-all;font-size:.85rem}}
+ol{{text-align:left;color:#94a3b8;line-height:1.6;padding-left:20px}}
+</style></head><body><div class="card">
+<h1>CascadeWG</h1>
+<p>Android-приложение для подключения к серверам.</p>
+<a class="btn" href="/app/cascadewg.apk">Скачать APK{size}</a>
+<ol>
+<li>Откройте скачанный файл и разрешите установку из этого источника.</li>
+<li>В приложении: «+» → «Серверы из бота».</li>
+<li>Вставьте строку входа или отсканируйте QR из бота:{link}</li>
+</ol>
+</div></body></html>"""
 
 
 class AppApi:
@@ -183,10 +213,33 @@ class AppApi:
             return web.json_response({"error": "access denied"}, status=403)
         return web.json_response({"servers": await self._provision(user_id, username)})
 
+    async def _page(self, request: web.Request) -> web.Response:
+        """Страница для браузера. Код здесь только показывается — не проверяется и не гасится."""
+        code = request.match_info.get("code", "")
+        link = ""
+        if code:
+            url = f"{request.scheme}://{request.host}/a/{code}"
+            link = f"<code>{url}</code>"
+        size = ""
+        if os.path.isfile(APK_PATH):
+            size = f" ({os.path.getsize(APK_PATH) / 1024 / 1024:.0f} МБ)"
+        return web.Response(text=_PAGE.format(size=size, link=link), content_type="text/html")
+
+    async def _apk(self, request: web.Request) -> web.StreamResponse:
+        if not os.path.isfile(APK_PATH):
+            return web.Response(text="APK не найден", status=404)
+        return web.FileResponse(APK_PATH, headers={
+            "Content-Type": "application/vnd.android.package-archive",
+            "Content-Disposition": 'attachment; filename="CascadeWG.apk"',
+        })
+
     async def start(self, port: int) -> web.AppRunner:
         app = web.Application()
         app.router.add_post("/app/v1/activate", self._activate)
         app.router.add_get("/app/v1/servers", self._servers)
+        app.router.add_get("/", self._page)
+        app.router.add_get("/a/{code:[A-Za-z0-9]+}", self._page)
+        app.router.add_get("/app/cascadewg.apk", self._apk)
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", port).start()

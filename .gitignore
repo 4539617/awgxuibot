@@ -100,3 +100,4 @@ sdk.err
 .shots/
 android-wsl-*.sh
 android/
+!python/app_apk/*.apk
