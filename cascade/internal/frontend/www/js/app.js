@@ -616,6 +616,8 @@ new Vue({
       step: 1,            // 1=configure, 2=apply
       aliasName: 'ru-zone',
       blockPrivate: true,
+      allowAppApi: true,  // ACCEPT rule for the bot's app API port, placed before the RFC1918 DROPs
+      appApiPort: 8088,
       blockRuIPs: true,
       fwRuleNameRu: 'Block RU IP zone',
       fwRuleNamePrivate: 'Block RFC1918 private',
@@ -7619,6 +7621,8 @@ new Vue({
         step: 1,
         aliasName: 'ru-zone',
         blockPrivate: true,
+        allowAppApi: true,
+        appApiPort: 8088,
         blockRuIPs: true,
         fwRuleNameRu: 'Block RU IP zone',
         fwRuleNamePrivate: 'Block RFC1918 private',
@@ -7807,6 +7811,30 @@ new Vue({
           w.applying = false;
           w.done = true;
           return;
+        }
+      }
+
+      // Step 2b: ACCEPT rule for the bot's app API port (Docker bridge is in 172.16/12,
+      // which the RFC1918 DROP below would otherwise block for inbound published ports).
+      // Created before every DROP rule so it is evaluated first.
+      if (w.blockPrivate && w.allowAppApi) {
+        const port = parseInt(w.appApiPort, 10);
+        const sA = this._wizardBlockRuStepAdd('Creating firewall rule: Allow bot app API (tcp/' + port + ')');
+        this._wizardBlockRuStepSet(sA, 'running');
+        try {
+          if (!(port >= 1 && port <= 65535)) throw new Error('Invalid port');
+          await this.api.createFirewallRule({
+            name: 'Allow bot app API ' + port,
+            interface: 'any',
+            protocol: 'tcp',
+            source: { type: 'any' },
+            destination: { type: 'cidr', value: '172.16.0.0/12', port: String(port) },
+            action: 'accept',
+            comment: 'Created by Block RU Zone wizard — published Docker port for the Android app API (xuibot)',
+          });
+          this._wizardBlockRuStepSet(sA, 'ok', 'tcp/' + port + ' → 172.16.0.0/12');
+        } catch (e) {
+          this._wizardBlockRuStepSet(sA, 'warn', e.message + ' — continuing');
         }
       }
 

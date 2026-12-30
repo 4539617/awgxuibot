@@ -10549,6 +10549,7 @@
                 <li>Creates an <strong>ipset alias</strong> named <em>{{ wizardBlockRu.aliasName }}</em> with ~6 000 RU prefixes</li>
                 <li>Creates a <strong>Firewall DROP rule</strong> targeting that alias</li>
                 <li v-if="wizardBlockRu.blockPrivate">Creates 3 <strong>Firewall DROP rules</strong> for RFC1918 private ranges</li>
+                <li v-if="wizardBlockRu.blockPrivate && wizardBlockRu.allowAppApi">Creates an <strong>ACCEPT rule</strong> for tcp/{{ wizardBlockRu.appApiPort }} (bot app API) before the DROP rules</li>
                 <li>Applies all rules immediately (iptables)</li>
               </ul>
             </div>
@@ -10588,6 +10589,22 @@
                 <input v-model="wizardBlockRu.fwRuleNamePrivate" type="text" placeholder="Block RFC1918 private"
                        style="width:100%; border-radius:6px; padding:6px 10px; font-size:0.85rem;"
                        :style="{ background: theme==='dark' ? '#2a2a2a' : '#fff', color: theme==='dark' ? '#e5e5e5' : '#111827', border: theme==='dark' ? '1px solid #525252' : '1px solid #d1d5db' }" />
+              </div>
+              <div v-if="wizardBlockRu.blockPrivate" style="margin-top:12px;">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:4px;">
+                  <input type="checkbox" v-model="wizardBlockRu.allowAppApi" style="width:16px; height:16px;" />
+                  <span class="text-sm font-medium dark:text-neutral-300">Allow bot app API port (Docker)</span>
+                </label>
+                <p class="text-xs" :style="{ color: theme==='dark' ? '#9ca3af' : '#6b7280' }">
+                  Docker containers live in 172.16.0.0/12, so the DROP rule above also blocks published ports
+                  (e.g. the Android app API of xuibot). Adds an ACCEPT rule for this TCP port before the DROP rules.
+                </p>
+                <div v-if="wizardBlockRu.allowAppApi" style="margin-top:8px;">
+                  <label class="text-sm dark:text-neutral-300" style="display:block; margin-bottom:4px; font-size:0.82rem;">TCP port</label>
+                  <input v-model.number="wizardBlockRu.appApiPort" type="number" min="1" max="65535" placeholder="8088"
+                         style="width:120px; border-radius:6px; padding:6px 10px; font-size:0.85rem;"
+                         :style="{ background: theme==='dark' ? '#2a2a2a' : '#fff', color: theme==='dark' ? '#e5e5e5' : '#111827', border: theme==='dark' ? '1px solid #525252' : '1px solid #d1d5db' }" />
+                </div>
               </div>
             </div>
 
