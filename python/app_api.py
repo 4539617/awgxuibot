@@ -33,6 +33,7 @@ MAX_FAILS = 10          # неверных кодов с одного IP ...
 FAILS_WINDOW_SEC = 600  # ... за это окно
 
 APK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_apk", "cascadewg.apk")
+WIN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_apk", "cascadewg-windows.zip")
 
 _PAGE = """<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
@@ -52,6 +53,7 @@ ol{{text-align:left;color:#94a3b8;line-height:1.6;padding-left:20px}}
 <h1>CascadeWG</h1>
 <p>Android-приложение для подключения к серверам.</p>
 <a class="btn" href="/app/cascadewg.apk">Скачать APK{size}</a>
+{win}
 <ol>
 <li>Откройте скачанный файл и разрешите установку из этого источника.</li>
 <li>В приложении: «+» → «Серверы из бота».</li>
@@ -223,7 +225,11 @@ class AppApi:
         size = ""
         if os.path.isfile(APK_PATH):
             size = f" ({os.path.getsize(APK_PATH) / 1024 / 1024:.0f} МБ)"
-        return web.Response(text=_PAGE.format(size=size, link=link), content_type="text/html")
+        win = ""
+        if os.path.isfile(WIN_PATH):
+            win = (f'<br><a class="btn" href="/app/cascadewg-windows.zip">Скачать для Windows '
+                   f'({os.path.getsize(WIN_PATH) / 1024 / 1024:.0f} МБ)</a>')
+        return web.Response(text=_PAGE.format(size=size, link=link, win=win), content_type="text/html")
 
     async def _apk(self, request: web.Request) -> web.StreamResponse:
         if not os.path.isfile(APK_PATH):
@@ -233,6 +239,14 @@ class AppApi:
             "Content-Disposition": 'attachment; filename="CascadeWG.apk"',
         })
 
+    async def _win(self, request: web.Request) -> web.StreamResponse:
+        if not os.path.isfile(WIN_PATH):
+            return web.Response(text="Файл не найден", status=404)
+        return web.FileResponse(WIN_PATH, headers={
+            "Content-Type": "application/zip",
+            "Content-Disposition": 'attachment; filename="CascadeWG-windows.zip"',
+        })
+
     async def start(self, port: int) -> web.AppRunner:
         app = web.Application()
         app.router.add_post("/app/v1/activate", self._activate)
@@ -240,6 +254,7 @@ class AppApi:
         app.router.add_get("/", self._page)
         app.router.add_get("/a/{code:[A-Za-z0-9]+}", self._page)
         app.router.add_get("/app/cascadewg.apk", self._apk)
+        app.router.add_get("/app/cascadewg-windows.zip", self._win)
         runner = web.AppRunner(app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", port).start()

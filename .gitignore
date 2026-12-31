@@ -101,3 +101,4 @@ sdk.err
 android-wsl-*.sh
 android/
 !python/app_apk/*.apk
+windows/
