@@ -7,6 +7,7 @@
 #
 #   POST /app/v1/activate   {"code": "ABCD2345"} -> {"token", "servers": [...]}
 #   GET  /app/v1/servers    Authorization: Bearer <token> -> {"servers": [...]}
+#   POST /app/v1/device     Authorization: Bearer <token> -> {"token"} (новый токен для ТВ)
 #   GET  /a/<код>           страница для браузера: скачать APK (код при этом НЕ погашается)
 #   GET  /app/cascadewg.apk актуальный APK из python/app_apk/
 #
@@ -204,6 +205,19 @@ class AppApi:
         logger.info(f"[app_api] активация приложения user_id={user_id}, серверов={len(servers)}")
         return web.json_response({"token": token, "servers": servers})
 
+    async def _device(self, request: web.Request) -> web.Response:
+        """Новый токен для другого устройства (ТВ), выдаётся по токену уже вошедшего устройства."""
+        auth = request.headers.get("Authorization", "")
+        token = auth[7:].strip() if auth.startswith("Bearer ") else ""
+        user = self._user_by_token(token) if token else None
+        if not user:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        user_id, username = user
+        if not self._is_allowed(user_id):
+            return web.json_response({"error": "access denied"}, status=403)
+        logger.info(f"[app_api] новый токен для устройства user_id={user_id}")
+        return web.json_response({"token": self._new_token(user_id, username)})
+
     async def _servers(self, request: web.Request) -> web.Response:
         auth = request.headers.get("Authorization", "")
         token = auth[7:].strip() if auth.startswith("Bearer ") else ""
@@ -251,6 +265,7 @@ class AppApi:
         app = web.Application()
         app.router.add_post("/app/v1/activate", self._activate)
         app.router.add_get("/app/v1/servers", self._servers)
+        app.router.add_post("/app/v1/device", self._device)
         app.router.add_get("/", self._page)
         app.router.add_get("/a/{code:[A-Za-z0-9]+}", self._page)
         app.router.add_get("/app/cascadewg.apk", self._apk)
