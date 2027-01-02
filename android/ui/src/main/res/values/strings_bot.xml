@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_servers_title">Серверы из бота</string>
+    <string name="bot_servers_msg">Вставьте строку из бота: «Скачать приложение» → «Код входа в приложение». Приложение получит по одному ключу со всех серверов и само переключится на следующий, если связь пропадёт.</string>
+    <string name="bot_servers_msg_logged_in">Вход уже выполнен. Оставьте поле пустым, чтобы обновить список серверов, или вставьте новую строку из бота.</string>
+    <string name="bot_servers_msg_logged_in_tv">Вход уже выполнен. Скопируйте новую строку из бота и нажмите «Вставить из буфера обмена» либо нажмите её при пустом буфере, чтобы обновить список серверов.</string>
+    <string name="bot_connect">Подключить</string>
+    <string name="bot_paste">Вставить из буфера обмена</string>
+    <string name="bot_tv_receive">Получить с телефона</string>
+    <string name="bot_tv_receive_msg">На телефоне, где уже выполнен вход: «+» → «Серверы из бота» → «Отправить на ТВ», затем наведите камеру на QR. Телефон и ТВ должны быть в одной сети.</string>
+    <string name="bot_tv_send">Отправить на ТВ</string>
+    <string name="bot_tv_sent">Вход отправлен на ТВ</string>
+    <string name="bot_tv_scan_hint">Наведите камеру на QR на экране ТВ</string>
+    <string name="bot_tv_no_network">нет подключения к локальной сети</string>
+    <string name="bot_loading">Загружаю серверы…</string>
+    <string name="bot_done">Серверов получено: %1$d, недоступно: %2$d</string>
+    <string name="bot_error">Ошибка: %1$s</string>
+</resources>

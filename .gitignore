@@ -99,6 +99,10 @@ BOB.md
 sdk.err
 .shots/
 android-wsl-*.sh
-android/
 !python/app_apk/*.apk
-windows/
+
+# Android: сабмодули (клонируются отдельно) и служебные каталоги
+android/tunnel/tools/amneziawg-tools/
+android/tunnel/tools/elf-cleaner/
+android/.kotlin/
+android/.gradle/
